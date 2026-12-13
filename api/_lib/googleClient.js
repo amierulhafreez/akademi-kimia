@@ -58,11 +58,20 @@ export function isGoogleSheetsConfigured() {
   );
 }
 
+function isDriveOAuthConfigured() {
+  const clientId = process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID;
+  return Boolean(
+    clientId &&
+      process.env.GOOGLE_CLIENT_SECRET &&
+      process.env.GOOGLE_DRIVE_REFRESH_TOKEN,
+  );
+}
+
 export function isGoogleDriveConfigured() {
   return Boolean(
-    process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL &&
-      getNormalizedPrivateKey() &&
-      process.env.GOOGLE_DRIVE_FOLDER_ID,
+    process.env.GOOGLE_DRIVE_FOLDER_ID &&
+      (isDriveOAuthConfigured() ||
+        (process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL && getNormalizedPrivateKey())),
   );
 }
 
@@ -80,6 +89,18 @@ function getSheetsApi() {
 }
 
 function getDriveApi() {
+  if (isDriveOAuthConfigured()) {
+    const clientId = process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID;
+    const oauth2Client = new google.auth.OAuth2(
+      clientId,
+      process.env.GOOGLE_CLIENT_SECRET,
+    );
+    oauth2Client.setCredentials({
+      refresh_token: process.env.GOOGLE_DRIVE_REFRESH_TOKEN,
+    });
+    return google.drive({ version: 'v3', auth: oauth2Client });
+  }
+
   const auth = createAuthClient(['https://www.googleapis.com/auth/drive.file']);
   return google.drive({ version: 'v3', auth });
 }
