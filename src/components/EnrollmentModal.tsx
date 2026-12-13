@@ -1,0 +1,511 @@
+import { useEffect, useMemo, useState } from 'react';
+import { Link } from 'react-router-dom';
+import { motion } from 'framer-motion';
+import {
+  Check,
+  CheckCircle2,
+  FileUp,
+  Loader2,
+  Sparkles,
+  UploadCloud,
+  X,
+} from 'lucide-react';
+import type { FormLevel, PackageId, PublicSession, StudentRecord } from '../types';
+import { PACKAGE_OPTIONS, calculatePriceRM, formatRM, getFullSeriesPricing } from '../data/curriculum';
+import { registerStudent, uploadReceiptFile } from '../lib/api';
+import { DuitNowQrCard } from './DuitNowQrCard';
+import { useToast } from './Toast';
+
+interface EnrollmentModalProps {
+  open: boolean;
+  onClose: () => void;
+  sessions: PublicSession[];
+  qrImageUrl?: string;
+  initialPackageId?: PackageId;
+  initialSessionNo?: number | null;
+  prefillEmail?: string;
+  prefillName?: string;
+}
+
+function fileToBase64(file: File): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Gagal membaca fail resit.'));
+    reader.readAsDataURL(file);
+  });
+}
+
+export function EnrollmentModal({
+  open,
+  onClose,
+  sessions,
+  qrImageUrl,
+  initialPackageId = 'full',
+  initialSessionNo = null,
+  prefillEmail = '',
+  prefillName = '',
+}: EnrollmentModalProps) {
+  const { showToast } = useToast();
+
+  const [packageId, setPackageId] = useState<PackageId>(initialPackageId);
+  const [customSessions, setCustomSessions] = useState<number[]>([1, 5]);
+  const [fullName, setFullName] = useState(prefillName);
+  const [formLevel, setFormLevel] = useState<FormLevel>('F4');
+  const [schoolName, setSchoolName] = useState('');
+  const [studentGmail, setStudentGmail] = useState(prefillEmail);
+  const [parentWhatsapp, setParentWhatsapp] = useState('');
+  const [receiptFile, setReceiptFile] = useState<File | null>(null);
+  const [submitting, setSubmitting] = useState(false);
+  const [submittedStudent, setSubmittedStudent] = useState<StudentRecord | null>(null);
+
+  useEffect(() => {
+    if (!open) return;
+    setSubmittedStudent(null);
+    setPackageId(initialPackageId);
+    if (initialPackageId === 'custom' && initialSessionNo) {
+      setCustomSessions([initialSessionNo]);
+    }
+    if (prefillEmail) setStudentGmail(prefillEmail);
+    if (prefillName) setFullName(prefillName);
+  }, [open, initialPackageId, initialSessionNo, prefillEmail, prefillName]);
+
+  const activePackage = useMemo(
+    () => PACKAGE_OPTIONS.find((p) => p.id === packageId) || PACKAGE_OPTIONS[0],
+    [packageId],
+  );
+
+  const selectedSessions = useMemo(() => {
+    if (packageId === 'custom') return customSessions;
+    return activePackage.defaultSessions;
+  }, [packageId, customSessions, activePackage]);
+
+  const seriesSessionCount = sessions.length || 6;
+
+  const totalPriceRM = useMemo(
+    () => calculatePriceRM(packageId, selectedSessions, seriesSessionCount),
+    [packageId, selectedSessions, seriesSessionCount],
+  );
+
+  const isFullCustomSelected =
+    packageId === 'custom' &&
+    seriesSessionCount > 0 &&
+    customSessions.length >= seriesSessionCount;
+  const fullPricing = getFullSeriesPricing(seriesSessionCount);
+
+  if (!open) return null;
+
+  const toggleCustomSession = (sessionNo: number) => {
+    setCustomSessions((prev) =>
+      prev.includes(sessionNo)
+        ? prev.filter((s) => s !== sessionNo)
+        : [...prev, sessionNo].sort((a, b) => a - b),
+    );
+  };
+
+  const handleFileChange = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const validTypes = [
+      'image/jpeg',
+      'image/jpg',
+      'image/png',
+      'image/webp',
+      'application/pdf',
+    ];
+    if (!validTypes.includes(file.type.toLowerCase())) {
+      showToast('Format resit mestilah JPG, PNG, WEBP atau PDF.', 'error');
+      return;
+    }
+    if (file.size > 5 * 1024 * 1024) {
+      showToast('Saiz fail resit mestilah di bawah 5MB.', 'error');
+      return;
+    }
+    setReceiptFile(file);
+  };
+
+  const handleSubmit = async (e: React.FormEvent) => {
+    e.preventDefault();
+
+    if (selectedSessions.length === 0) {
+      showToast('Sila pilih sekurang-kurangnya satu sesi bengkel.', 'error');
+      return;
+    }
+    if (!receiptFile) {
+      showToast('Sila muat naik resit pembayaran DuitNow terlebih dahulu.', 'error');
+      return;
+    }
+
+    setSubmitting(true);
+    try {
+      const base64 = await fileToBase64(receiptFile);
+      const uploadRes = await uploadReceiptFile({
+        fileName: receiptFile.name,
+        mimeType: receiptFile.type,
+        fileBase64: base64,
+        studentGmail: studentGmail.trim().toLowerCase(),
+      });
+
+      const packageLabel =
+        packageId === 'custom'
+          ? `Sesi Pilihan (${selectedSessions.length} Sesi)`
+          : activePackage.name;
+
+      const regRes = await registerStudent({
+        Full_Name: fullName.trim(),
+        Form_Level: formLevel,
+        School_Name: schoolName.trim(),
+        Student_Gmail: studentGmail.trim().toLowerCase(),
+        Parent_WhatsApp: parentWhatsapp.trim(),
+        Selected_Package: packageLabel,
+        Unlocked_Sessions: selectedSessions,
+        Receipt_Drive_URL: uploadRes.receiptUrl,
+      });
+
+      setSubmittedStudent(regRes.student);
+      showToast('Pendaftaran berjaya dihantar! Menunggu pengesahan Cikgu Hafreez.', 'success');
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Gagal menghantar pendaftaran.',
+        'error',
+      );
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
+  return (
+    <div
+      role="dialog"
+      aria-modal="true"
+      aria-label="Borang Pendaftaran Akademi Kimia"
+      className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-3 backdrop-blur-sm sm:p-5"
+    >
+      <motion.div
+        initial={{ opacity: 0, scale: 0.96, y: 14 }}
+        animate={{ opacity: 1, scale: 1, y: 0 }}
+        className="glass-card relative max-h-[92vh] w-full max-w-3xl overflow-y-auto p-5 sm:p-8"
+      >
+        <button
+          type="button"
+          onClick={onClose}
+          className="absolute right-4 top-4 rounded-full p-2 text-slate-500 transition hover:bg-slate-100 hover:text-slate-900"
+          aria-label="Tutup borang pendaftaran"
+        >
+          <X className="h-5 w-5" />
+        </button>
+
+        {submittedStudent ? (
+          <div className="py-6 text-center">
+            <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-emerald-100 text-emerald-600">
+              <CheckCircle2 className="h-9 w-9" />
+            </div>
+            <span className="mt-4 inline-block rounded-full bg-amber-100 px-3 py-1 text-xs font-bold text-amber-800">
+              STATUS: MENUNGGU PENGESAHAN
+            </span>
+            <h3 className="mt-3 text-2xl font-extrabold text-[#0F172A]">
+              Pendaftaran Diterima!
+            </h3>
+            <p className="mx-auto mt-2 max-w-md text-sm text-slate-600">
+              Pembayaran anda sedang disahkan oleh Cikgu Hafreez. Akses Portal Pelajar akan
+              dibuka sebaik sahaja status bertukar kepada <strong>Aktif</strong>.
+            </p>
+
+            <div className="mx-auto mt-6 max-w-md rounded-2xl border border-slate-200 bg-white/80 p-4 text-left text-sm">
+              <div className="flex justify-between py-1">
+                <span className="text-slate-500">ID Pelajar:</span>
+                <span className="font-mono font-bold text-[#0F172A]">
+                  {submittedStudent.Student_ID}
+                </span>
+              </div>
+              <div className="flex justify-between py-1">
+                <span className="text-slate-500">Nama Pelajar:</span>
+                <span className="font-semibold text-[#0F172A]">
+                  {submittedStudent.Full_Name}
+                </span>
+              </div>
+              <div className="flex justify-between py-1">
+                <span className="text-slate-500">Emel Login Portal:</span>
+                <span className="font-medium text-[#2563EB]">
+                  {submittedStudent.Student_Gmail}
+                </span>
+              </div>
+              <div className="flex justify-between py-1">
+                <span className="text-slate-500">Pakej:</span>
+                <span className="font-semibold text-[#0F172A]">
+                  {submittedStudent.Selected_Package}
+                </span>
+              </div>
+              <div className="flex justify-between py-1">
+                <span className="text-slate-500">Sesi Terbuka:</span>
+                <span className="font-mono text-xs font-bold text-[#0F172A]">
+                  {submittedStudent.Unlocked_Sessions}
+                </span>
+              </div>
+            </div>
+
+            <div className="mt-6 flex flex-wrap justify-center gap-3">
+              <Link
+                to="/portal"
+                onClick={onClose}
+                className="rounded-xl bg-[#2563EB] px-5 py-2.5 text-sm font-bold text-white shadow-md hover:bg-blue-700"
+              >
+                Semak Status di Portal Pelajar
+              </Link>
+              <button
+                type="button"
+                onClick={onClose}
+                className="rounded-xl border border-slate-300 bg-white px-5 py-2.5 text-sm font-bold text-slate-700 hover:bg-slate-50"
+              >
+                Tutup
+              </button>
+            </div>
+          </div>
+        ) : (
+          <form onSubmit={handleSubmit} className="space-y-6">
+            <div>
+              <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-[#2563EB]">
+                <Sparkles className="h-3.5 w-3.5" />
+                SIRI 01 • Siri Persediaan Tingkatan 4 &amp; Ulangkaji Tingkatan 5
+              </span>
+              <h2 className="mt-2 text-2xl font-extrabold text-[#0F172A]">
+                Daftar &amp; Muat Naik Resit DuitNow
+              </h2>
+              <p className="mt-1 text-sm text-slate-600">
+                Kadar asas ialah <strong>RM15.00 / kelas</strong>. Pilih pakej siri, lengkapkan
+                maklumat pelajar dan lampirkan resit bayaran.
+              </p>
+            </div>
+
+            {/* 1. Package Selector */}
+            <div>
+              <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                1. Pilih Pakej Bengkel
+              </label>
+              <div className="grid gap-2.5 sm:grid-cols-2">
+                {PACKAGE_OPTIONS.map((pkg) => {
+                  const active = packageId === pkg.id;
+                  const priceLabel =
+                    pkg.priceRM !== null ? formatRM(pkg.priceRM) : 'RM15 / kelas';
+                  return (
+                    <button
+                      key={pkg.id}
+                      type="button"
+                      onClick={() => setPackageId(pkg.id)}
+                      className={`flex items-start justify-between gap-2 rounded-2xl border p-3.5 text-left transition ${
+                        active
+                          ? 'border-[#2563EB] bg-blue-50/75 ring-2 ring-[#2563EB]/20'
+                          : 'border-slate-200 bg-white/80 hover:border-slate-300'
+                      }`}
+                    >
+                      <div className="min-w-0">
+                        <p className="text-sm font-bold text-[#0F172A]">{pkg.name}</p>
+                        <p className="mt-0.5 text-xs text-slate-500">{pkg.subtitle}</p>
+                      </div>
+                      <div className="flex shrink-0 flex-col items-end gap-0.5">
+                        {pkg.originalPriceRM && (
+                          <span className="font-mono text-[10px] text-slate-400 line-through">
+                            RM{pkg.originalPriceRM}
+                          </span>
+                        )}
+                        <span className="rounded-lg bg-[#0F172A] px-2.5 py-1 font-mono text-xs font-bold text-[#F59E0B]">
+                          {priceLabel}
+                        </span>
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+
+              {packageId === 'custom' && (
+                <div className="mt-3 rounded-2xl border border-blue-200 bg-blue-50/50 p-3.5">
+                  <div className="mb-2 flex items-center justify-between gap-2">
+                    <p className="text-xs font-bold text-[#0F172A]">
+                      Tandakan Sesi Pilihan Anda (RM15 setiap sesi):
+                    </p>
+                    <span className="font-mono text-xs font-bold text-[#2563EB]">
+                      {isFullCustomSelected
+                        ? `${customSessions.length} sesi (Diskaun 15%!) = ${formatRM(fullPricing.discountedRM)}`
+                        : `${customSessions.length} sesi = RM${customSessions.length * 15}`}
+                    </span>
+                  </div>
+                  <div className="grid gap-1.5 sm:grid-cols-2">
+                    {sessions.map((s) => {
+                      const checked = customSessions.includes(s.Session_No);
+                      return (
+                        <button
+                          key={s.Session_No}
+                          type="button"
+                          onClick={() => toggleCustomSession(s.Session_No)}
+                          className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-xs transition ${
+                            checked
+                              ? 'border-[#2563EB] bg-white font-semibold text-[#0F172A]'
+                              : 'border-slate-200/70 bg-white/50 text-slate-600'
+                          }`}
+                        >
+                          <span
+                            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                              checked
+                                ? 'border-[#2563EB] bg-[#2563EB] text-white'
+                                : 'border-slate-300 bg-white'
+                            }`}
+                          >
+                            {checked && <Check className="h-3 w-3" />}
+                          </span>
+                          <span className="truncate">
+                            <strong>Sesi {s.Session_No}:</strong> {s.Topic_Title}
+                          </span>
+                        </button>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+            </div>
+
+            {/* 2. Student Details */}
+            <div>
+              <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500">
+                2. Maklumat Pelajar &amp; Ibu Bapa
+              </label>
+              <div className="grid gap-3 sm:grid-cols-2">
+                <div className="sm:col-span-2">
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Nama Penuh Pelajar *
+                  </label>
+                  <input
+                    required
+                    type="text"
+                    value={fullName}
+                    onChange={(e) => setFullName(e.target.value)}
+                    placeholder="Contoh: Muhammad Amirul Hakim bin Roslan"
+                    className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Tingkatan *
+                  </label>
+                  <select
+                    value={formLevel}
+                    onChange={(e) => setFormLevel(e.target.value as FormLevel)}
+                    className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm font-medium"
+                  >
+                    <option value="F3">Tingkatan 3 (Naik Tingkatan 4)</option>
+                    <option value="F4">Tingkatan 4 (Ulang Kaji)</option>
+                  </select>
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Nama Sekolah *
+                  </label>
+                  <input
+                    required
+                    type="text"
+                    value={schoolName}
+                    onChange={(e) => setSchoolName(e.target.value)}
+                    placeholder="Contoh: MRSM Bagan Datuk"
+                    className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Emel Gmail Pelajar (Untuk Log Masuk Portal) *
+                  </label>
+                  <input
+                    required
+                    type="email"
+                    value={studentGmail}
+                    onChange={(e) => setStudentGmail(e.target.value)}
+                    placeholder="pelajar@gmail.com"
+                    className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    No. WhatsApp Ibu / Bapa / Penjaga *
+                  </label>
+                  <input
+                    required
+                    type="tel"
+                    value={parentWhatsapp}
+                    onChange={(e) => setParentWhatsapp(e.target.value)}
+                    placeholder="Contoh: 019-1234567"
+                    className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+              </div>
+            </div>
+
+            {/* 3. DuitNow QR & Receipt Upload */}
+            <div className="space-y-3">
+              <label className="block text-xs font-bold uppercase tracking-wider text-slate-500">
+                3. Pembayaran DuitNow QR &amp; Muat Naik Resit
+              </label>
+
+              <DuitNowQrCard qrImageUrl={qrImageUrl} amountRM={totalPriceRM} />
+
+              <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-slate-300 bg-white/70 p-5 text-center transition hover:border-[#2563EB] hover:bg-blue-50/40">
+                <input
+                  type="file"
+                  accept=".jpg,.jpeg,.png,.webp,.pdf"
+                  onChange={handleFileChange}
+                  className="hidden"
+                />
+                {receiptFile ? (
+                  <div className="flex items-center gap-2.5 text-emerald-700">
+                    <FileUp className="h-6 w-6" />
+                    <div className="text-left">
+                      <p className="text-sm font-bold">{receiptFile.name}</p>
+                      <p className="text-xs text-slate-500">
+                        {(receiptFile.size / 1024).toFixed(0)} KB • Klik untuk tukar fail
+                      </p>
+                    </div>
+                  </div>
+                ) : (
+                  <>
+                    <UploadCloud className="h-8 w-8 text-[#2563EB]" />
+                    <p className="mt-2 text-sm font-bold text-[#0F172A]">
+                      Klik untuk muat naik resit bayaran
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-500">
+                      Format disokong: JPG, PNG, WEBP atau PDF (Maksimum 5MB)
+                    </p>
+                  </>
+                )}
+              </label>
+            </div>
+
+            <div className="flex flex-col-reverse gap-3 border-t border-slate-200/80 pt-4 sm:flex-row sm:items-center sm:justify-between">
+              <p className="text-xs text-slate-500">
+                Jumlah Yuran:{' '}
+                <strong className="font-mono text-base text-[#0F172A]">
+                  RM{totalPriceRM.toFixed(2)}
+                </strong>{' '}
+                ({selectedSessions.length} sesi)
+              </p>
+              <button
+                type="submit"
+                disabled={submitting}
+                className="inline-flex items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-6 py-3 text-sm font-bold text-white shadow-lg shadow-blue-600/25 transition hover:bg-blue-700 disabled:opacity-60"
+              >
+                {submitting ? (
+                  <>
+                    <Loader2 className="h-4 w-4 animate-spin" />
+                    Sedang Memuat Naik &amp; Mendaftar...
+                  </>
+                ) : (
+                  'Hantar Pendaftaran & Resit'
+                )}
+              </button>
+            </div>
+          </form>
+        )}
+      </motion.div>
+    </div>
+  );
+}

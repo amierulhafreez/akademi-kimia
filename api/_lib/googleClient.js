@@ -1,0 +1,450 @@
+import { google } from 'googleapis';
+import { Readable } from 'node:stream';
+import {
+  mockDb,
+  parseUnlockedSessions,
+  formatUnlockedSessions,
+} from './mockStore.js';
+
+export const SHEET_HEADERS = {
+  Students: [
+    'Student_ID',
+    'Full_Name',
+    'Form_Level',
+    'School_Name',
+    'Student_Gmail',
+    'Parent_WhatsApp',
+    'Selected_Package',
+    'Unlocked_Sessions',
+    'Payment_Status',
+    'Receipt_Drive_URL',
+    'Registered_At',
+  ],
+  Sessions: [
+    'Session_No',
+    'Chapter',
+    'Topic_Title',
+    'Date',
+    'Time_Slot',
+    'Meet_URL',
+    'Worksheet_PDF_URL',
+    'Answer_PDF_URL',
+    'Recording_Drive_URL',
+    'NotaKimia_URL',
+    'SimulasiKimia_URL',
+    'Is_Live_Open',
+  ],
+  Attendance: [
+    'Record_ID',
+    'Timestamp',
+    'Session_No',
+    'Student_Name',
+    'Student_Gmail',
+    'Attendance_Type',
+  ],
+  Settings: ['Admin_Emails', 'DuitNow_QR_Image_URL', 'Announcement_Banner', 'Visitor_Count'],
+};
+
+function getNormalizedPrivateKey() {
+  const raw = process.env.GOOGLE_PRIVATE_KEY || '';
+  return raw.replace(/\\n/g, '\n').trim();
+}
+
+export function isGoogleSheetsConfigured() {
+  return Boolean(
+    process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL &&
+      getNormalizedPrivateKey() &&
+      process.env.GOOGLE_SHEET_ID,
+  );
+}
+
+export function isGoogleDriveConfigured() {
+  return Boolean(
+    process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL &&
+      getNormalizedPrivateKey() &&
+      process.env.GOOGLE_DRIVE_FOLDER_ID,
+  );
+}
+
+function createAuthClient(scopes) {
+  return new google.auth.JWT({
+    email: process.env.GOOGLE_SERVICE_ACCOUNT_EMAIL,
+    key: getNormalizedPrivateKey(),
+    scopes,
+  });
+}
+
+function getSheetsApi() {
+  const auth = createAuthClient(['https://www.googleapis.com/auth/spreadsheets']);
+  return google.sheets({ version: 'v4', auth });
+}
+
+function getDriveApi() {
+  const auth = createAuthClient(['https://www.googleapis.com/auth/drive.file']);
+  return google.drive({ version: 'v3', auth });
+}
+
+function rowsToObjects(rows, headers) {
+  if (!rows || rows.length === 0) return [];
+  const firstRow = rows[0] || [];
+  const hasHeader =
+    firstRow[0] === headers[0] ||
+    headers.every((h, idx) => (firstRow[idx] || '').trim() === h);
+
+  const headerRow = hasHeader ? firstRow : headers;
+  const dataRows = hasHeader ? rows.slice(1) : rows;
+
+  return dataRows
+    .filter((row) => row.some((cell) => String(cell ?? '').trim() !== ''))
+    .map((row) => {
+      const obj = {};
+      headers.forEach((key, idx) => {
+        const headerIdx = headerRow.indexOf(key);
+        const targetIdx = headerIdx >= 0 ? headerIdx : idx;
+        obj[key] = row[targetIdx] ?? '';
+      });
+      return obj;
+    });
+}
+
+function objectToRow(obj, headers) {
+  return headers.map((key) => {
+    const val = obj[key];
+    if (typeof val === 'boolean') return val ? 'TRUE' : 'FALSE';
+    return val ?? '';
+  });
+}
+
+function parseBool(val) {
+  if (typeof val === 'boolean') return val;
+  const s = String(val ?? '')
+    .trim()
+    .toLowerCase();
+  return s === 'true' || s === '1' || s === 'yes' || s === 'ya';
+}
+
+export async function getStudents() {
+  if (!isGoogleSheetsConfigured()) {
+    return structuredClone(mockDb.students);
+  }
+  const sheets = getSheetsApi();
+  const res = await sheets.spreadsheets.values.get({
+    spreadsheetId: process.env.GOOGLE_SHEET_ID,
+    range: 'Students!A1:K',
+  });
+  return rowsToObjects(res.data.values || [], SHEET_HEADERS.Students);
+}
+
+export async function appendStudent(student) {
+  const cleanStudent = {
+    ...student,
+    Unlocked_Sessions: formatUnlockedSessions(student.Unlocked_Sessions),
+  };
+
+  if (!isGoogleSheetsConfigured()) {
+    mockDb.students.push(cleanStudent);
+    return structuredClone(cleanStudent);
+  }
+
+  const sheets = getSheetsApi();
+  await sheets.spreadsheets.values.append({
+    spreadsheetId: process.env.GOOGLE_SHEET_ID,
+    range: 'Students!A:K',
+    valueInputOption: 'USER_ENTERED',
+    requestBody: {
+      values: [objectToRow(cleanStudent, SHEET_HEADERS.Students)],
+    },
+  });
+  return cleanStudent;
+}
+
+export async function updateStudentById(studentId, patch) {
+  if (!isGoogleSheetsConfigured()) {
+    const idx = mockDb.students.findIndex((s) => s.Student_ID === studentId);
+    if (idx === -1) return null;
+    const updated = {
+      ...mockDb.students[idx],
+      ...patch,
+    };
+    if (patch.Unlocked_Sessions !== undefined) {
+      updated.Unlocked_Sessions = formatUnlockedSessions(patch.Unlocked_Sessions);
+    }
+    mockDb.students[idx] = updated;
+    return structuredClone(updated);
+  }
+
+  const sheets = getSheetsApi();
+  const res = await sheets.spreadsheets.values.get({
+    spreadsheetId: process.env.GOOGLE_SHEET_ID,
+    range: 'Students!A1:K',
+  });
+  const rows = res.data.values || [];
+  const rowIndex = rows.findIndex((r, i) => i > 0 && r[0] === studentId);
+  if (rowIndex === -1) return null;
+
+  const existing = rowsToObjects([rows[0], rows[rowIndex]], SHEET_HEADERS.Students)[0];
+  const updated = {
+    ...existing,
+    ...patch,
+  };
+  if (patch.Unlocked_Sessions !== undefined) {
+    updated.Unlocked_Sessions = formatUnlockedSessions(patch.Unlocked_Sessions);
+  }
+
+  const sheetRowNumber = rowIndex + 1;
+  await sheets.spreadsheets.values.update({
+    spreadsheetId: process.env.GOOGLE_SHEET_ID,
+    range: `Students!A${sheetRowNumber}:K${sheetRowNumber}`,
+    valueInputOption: 'USER_ENTERED',
+    requestBody: {
+      values: [objectToRow(updated, SHEET_HEADERS.Students)],
+    },
+  });
+  return updated;
+}
+
+export async function getSessions() {
+  if (!isGoogleSheetsConfigured()) {
+    return structuredClone(mockDb.sessions).sort(
+      (a, b) => Number(a.Session_No) - Number(b.Session_No),
+    );
+  }
+  const sheets = getSheetsApi();
+  const res = await sheets.spreadsheets.values.get({
+    spreadsheetId: process.env.GOOGLE_SHEET_ID,
+    range: 'Sessions!A1:L',
+  });
+  const list = rowsToObjects(res.data.values || [], SHEET_HEADERS.Sessions);
+  return list
+    .map((s) => ({
+      ...s,
+      Session_No: Number(s.Session_No),
+      Is_Live_Open: parseBool(s.Is_Live_Open),
+    }))
+    .sort((a, b) => a.Session_No - b.Session_No);
+}
+
+export async function updateSessionByNo(sessionNo, patch) {
+  const targetNo = Number(sessionNo);
+  if (!isGoogleSheetsConfigured()) {
+    const idx = mockDb.sessions.findIndex((s) => Number(s.Session_No) === targetNo);
+    if (idx === -1) return null;
+    const updated = {
+      ...mockDb.sessions[idx],
+      ...patch,
+      Session_No: targetNo,
+    };
+    if (patch.Is_Live_Open !== undefined) {
+      updated.Is_Live_Open = parseBool(patch.Is_Live_Open);
+    }
+    mockDb.sessions[idx] = updated;
+    return structuredClone(updated);
+  }
+
+  const sheets = getSheetsApi();
+  const res = await sheets.spreadsheets.values.get({
+    spreadsheetId: process.env.GOOGLE_SHEET_ID,
+    range: 'Sessions!A1:L',
+  });
+  const rows = res.data.values || [];
+  const rowIndex = rows.findIndex((r, i) => i > 0 && Number(r[0]) === targetNo);
+  if (rowIndex === -1) return null;
+
+  const existing = rowsToObjects([rows[0], rows[rowIndex]], SHEET_HEADERS.Sessions)[0];
+  const updated = {
+    ...existing,
+    ...patch,
+    Session_No: targetNo,
+  };
+  if (patch.Is_Live_Open !== undefined) {
+    updated.Is_Live_Open = parseBool(patch.Is_Live_Open);
+  }
+
+  const sheetRowNumber = rowIndex + 1;
+  await sheets.spreadsheets.values.update({
+    spreadsheetId: process.env.GOOGLE_SHEET_ID,
+    range: `Sessions!A${sheetRowNumber}:L${sheetRowNumber}`,
+    valueInputOption: 'USER_ENTERED',
+    requestBody: {
+      values: [objectToRow(updated, SHEET_HEADERS.Sessions)],
+    },
+  });
+  return {
+    ...updated,
+    Is_Live_Open: parseBool(updated.Is_Live_Open),
+  };
+}
+
+export async function getAttendance() {
+  if (!isGoogleSheetsConfigured()) {
+    return structuredClone(mockDb.attendance);
+  }
+  const sheets = getSheetsApi();
+  const res = await sheets.spreadsheets.values.get({
+    spreadsheetId: process.env.GOOGLE_SHEET_ID,
+    range: 'Attendance!A1:F',
+  });
+  return rowsToObjects(res.data.values || [], SHEET_HEADERS.Attendance).map((a) => ({
+    ...a,
+    Session_No: Number(a.Session_No),
+  }));
+}
+
+export async function appendAttendance(record) {
+  if (!isGoogleSheetsConfigured()) {
+    mockDb.attendance.push(record);
+    return structuredClone(record);
+  }
+  const sheets = getSheetsApi();
+  await sheets.spreadsheets.values.append({
+    spreadsheetId: process.env.GOOGLE_SHEET_ID,
+    range: 'Attendance!A:F',
+    valueInputOption: 'USER_ENTERED',
+    requestBody: {
+      values: [objectToRow(record, SHEET_HEADERS.Attendance)],
+    },
+  });
+  return record;
+}
+
+export async function getSettings() {
+  if (!isGoogleSheetsConfigured()) {
+    return structuredClone(mockDb.settings);
+  }
+  const sheets = getSheetsApi();
+  const res = await sheets.spreadsheets.values.get({
+    spreadsheetId: process.env.GOOGLE_SHEET_ID,
+    range: 'Settings!A1:D2',
+  });
+  const list = rowsToObjects(res.data.values || [], SHEET_HEADERS.Settings);
+  return (
+    list[0] || {
+      Admin_Emails: process.env.ADMIN_EMAILS || 'amierulhafreez@gmail.com,cikguhafreez@gmail.com',
+      DuitNow_QR_Image_URL: '',
+      Announcement_Banner: '',
+      Visitor_Count: '0',
+    }
+  );
+}
+
+export async function updateSettings(patch) {
+  if (!isGoogleSheetsConfigured()) {
+    mockDb.settings = {
+      ...mockDb.settings,
+      ...patch,
+    };
+    return structuredClone(mockDb.settings);
+  }
+  const current = await getSettings();
+  const updated = {
+    ...current,
+    ...patch,
+  };
+  const sheets = getSheetsApi();
+  await sheets.spreadsheets.values.update({
+    spreadsheetId: process.env.GOOGLE_SHEET_ID,
+    range: 'Settings!A2:D2',
+    valueInputOption: 'USER_ENTERED',
+    requestBody: {
+      values: [objectToRow(updated, SHEET_HEADERS.Settings)],
+    },
+  });
+  return updated;
+}
+
+export async function incrementVisitorCount() {
+  if (!isGoogleSheetsConfigured()) {
+    const current = Number(mockDb.settings.Visitor_Count) || 0;
+    const next = current + 1;
+    mockDb.settings.Visitor_Count = String(next);
+    return next;
+  }
+
+  const sheets = getSheetsApi();
+  const res = await sheets.spreadsheets.values.get({
+    spreadsheetId: process.env.GOOGLE_SHEET_ID,
+    range: 'Settings!D1:D2',
+  });
+  const rows = res.data.values || [];
+  const headerVal = String(rows[0]?.[0] || '').trim();
+  const current = Number(rows[1]?.[0] || 0) || 0;
+  const next = current + 1;
+
+  if (headerVal !== 'Visitor_Count') {
+    await sheets.spreadsheets.values.update({
+      spreadsheetId: process.env.GOOGLE_SHEET_ID,
+      range: 'Settings!D1:D2',
+      valueInputOption: 'USER_ENTERED',
+      requestBody: {
+        values: [['Visitor_Count'], [String(next)]],
+      },
+    });
+  } else {
+    await sheets.spreadsheets.values.update({
+      spreadsheetId: process.env.GOOGLE_SHEET_ID,
+      range: 'Settings!D2',
+      valueInputOption: 'USER_ENTERED',
+      requestBody: {
+        values: [[String(next)]],
+      },
+    });
+  }
+  return next;
+}
+
+export async function uploadReceiptToDrive({ fileName, mimeType, base64Data, studentGmail }) {
+  const safeStudent = (studentGmail || 'pelajar').replace(/[^a-zA-Z0-9._@-]/g, '_');
+  const cleanName = `Resit_${safeStudent}_${Date.now()}_${fileName}`;
+
+  if (!isGoogleDriveConfigured()) {
+    const mockId = `mock-receipt-${Date.now()}`;
+    const mockUrl = `https://drive.google.com/file/d/${mockId}/view`;
+    mockDb.mockReceipts.set(mockId, {
+      fileName: cleanName,
+      mimeType,
+      createdAt: new Date().toISOString(),
+    });
+    return {
+      isMock: true,
+      fileId: mockId,
+      receiptUrl: mockUrl,
+    };
+  }
+
+  const drive = getDriveApi();
+  const buffer = Buffer.from(base64Data, 'base64');
+
+  const createRes = await drive.files.create({
+    requestBody: {
+      name: cleanName,
+      parents: [process.env.GOOGLE_DRIVE_FOLDER_ID],
+    },
+    media: {
+      mimeType,
+      body: Readable.from(buffer),
+    },
+    fields: 'id, webViewLink',
+    supportsAllDrives: true,
+  });
+
+  const fileId = createRes.data.id;
+  await drive.permissions.create({
+    fileId,
+    requestBody: {
+      role: 'reader',
+      type: 'anyone',
+    },
+    supportsAllDrives: true,
+  });
+
+  const receiptUrl =
+    createRes.data.webViewLink || `https://drive.google.com/file/d/${fileId}/view`;
+
+  return {
+    isMock: false,
+    fileId,
+    receiptUrl,
+  };
+}
+
+export { parseUnlockedSessions, formatUnlockedSessions };

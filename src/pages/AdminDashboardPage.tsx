@@ -1,0 +1,1063 @@
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+  BarChart3,
+  Check,
+  CheckCircle2,
+  Clock,
+  Download,
+  Edit3,
+  ExternalLink,
+  Eye,
+  Loader2,
+  Radio,
+  RefreshCw,
+  Save,
+  Settings,
+  ShieldAlert,
+  ShieldCheck,
+  Users,
+  Wallet,
+  X,
+  XCircle,
+} from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
+import { useToast } from '../components/Toast';
+import {
+  adminUpdateSession,
+  adminUpdateSettings,
+  adminUpdateStudent,
+  fetchAdminOverview,
+} from '../lib/api';
+import { parseUnlockedList } from '../data/curriculum';
+import type { AdminOverviewResponse, AdminSession, StudentRecord } from '../types';
+
+interface AdminDashboardPageProps {
+  onOpenLogin: () => void;
+  onSettingsUpdated?: () => void;
+}
+
+export function AdminDashboardPage({
+  onOpenLogin,
+  onSettingsUpdated,
+}: AdminDashboardPageProps) {
+  const { user, token } = useAuth();
+  const { showToast } = useToast();
+
+  const [data, setData] = useState<AdminOverviewResponse | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+  const [activeTab, setActiveTab] = useState<'payments' | 'sessions' | 'attendance'>(
+    'payments',
+  );
+  const [statusFilter, setStatusFilter] = useState<'All' | 'Pending' | 'Active' | 'Rejected'>(
+    'All',
+  );
+  const [attendanceSessionFilter, setAttendanceSessionFilter] = useState<string>('all');
+  const [attendanceTypeFilter, setAttendanceTypeFilter] = useState<string>('all');
+
+  // Edit unlocked sessions modal state
+  const [editingStudent, setEditingStudent] = useState<StudentRecord | null>(null);
+  const [editSessions, setEditSessions] = useState<number[]>([]);
+  const [savingStudentId, setSavingStudentId] = useState<string | null>(null);
+
+  // Session inline drafts
+  const [sessionDrafts, setSessionDrafts] = useState<Record<number, AdminSession>>({});
+  const [savingSessionNo, setSavingSessionNo] = useState<number | null>(null);
+
+  // Settings draft
+  const [settingsDraft, setSettingsDraft] = useState({
+    Admin_Emails: '',
+    DuitNow_QR_Image_URL: '',
+    Announcement_Banner: '',
+  });
+  const [savingSettings, setSavingSettings] = useState(false);
+
+  const loadOverview = useCallback(async () => {
+    if (!token) {
+      setData(null);
+      return;
+    }
+    setLoading(true);
+    setError(null);
+    try {
+      const res = await fetchAdminOverview(token);
+      setData(res);
+      const map: Record<number, AdminSession> = {};
+      for (const s of res.sessions) {
+        map[s.Session_No] = s;
+      }
+      setSessionDrafts(map);
+      setSettingsDraft(res.settings);
+    } catch (err) {
+      setError(
+        err instanceof Error ? err.message : 'Gagal memuatkan Pusat Kawalan Admin.',
+      );
+    } finally {
+      setLoading(false);
+    }
+  }, [token]);
+
+  useEffect(() => {
+    loadOverview();
+  }, [loadOverview]);
+
+  const filteredStudents = useMemo(() => {
+    if (!data?.students) return [];
+    const sorted = [...data.students].sort((a, b) => {
+      if (a.Payment_Status === 'Pending' && b.Payment_Status !== 'Pending') return -1;
+      if (b.Payment_Status === 'Pending' && a.Payment_Status !== 'Pending') return 1;
+      return b.Registered_At.localeCompare(a.Registered_At);
+    });
+    if (statusFilter === 'All') return sorted;
+    return sorted.filter((s) => s.Payment_Status === statusFilter);
+  }, [data, statusFilter]);
+
+  const filteredAttendance = useMemo(() => {
+    if (!data?.attendance) return [];
+    return [...data.attendance]
+      .filter((a) => {
+        if (
+          attendanceSessionFilter !== 'all' &&
+          Number(a.Session_No) !== Number(attendanceSessionFilter)
+        ) {
+          return false;
+        }
+        if (
+          attendanceTypeFilter !== 'all' &&
+          a.Attendance_Type !== attendanceTypeFilter
+        ) {
+          return false;
+        }
+        return true;
+      })
+      .sort((a, b) => b.Timestamp.localeCompare(a.Timestamp));
+  }, [data, attendanceSessionFilter, attendanceTypeFilter]);
+
+  const handleApproveStudent = async (studentId: string) => {
+    if (!token) return;
+    setSavingStudentId(studentId);
+    try {
+      await adminUpdateStudent(token, { studentId, Payment_Status: 'Active' });
+      showToast(`Pelajar ${studentId} diluluskan & akses portal dibuka.`, 'success');
+      await loadOverview();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal meluluskan pelajar.', 'error');
+    } finally {
+      setSavingStudentId(null);
+    }
+  };
+
+  const handleRejectStudent = async (studentId: string) => {
+    if (!token) return;
+    setSavingStudentId(studentId);
+    try {
+      await adminUpdateStudent(token, { studentId, Payment_Status: 'Rejected' });
+      showToast(`Status pelajar ${studentId} ditukar kepada Ditolak.`, 'info');
+      await loadOverview();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal mengemas kini status.', 'error');
+    } finally {
+      setSavingStudentId(null);
+    }
+  };
+
+  const openEditSessionsModal = (student: StudentRecord) => {
+    setEditingStudent(student);
+    setEditSessions(parseUnlockedList(student.Unlocked_Sessions));
+  };
+
+  const handleSaveEditedSessions = async () => {
+    if (!token || !editingStudent) return;
+    setSavingStudentId(editingStudent.Student_ID);
+    try {
+      await adminUpdateStudent(token, {
+        studentId: editingStudent.Student_ID,
+        Unlocked_Sessions: editSessions,
+      });
+      showToast(
+        `Sesi terbuka untuk ${editingStudent.Full_Name} dikemas kini.`,
+        'success',
+      );
+      setEditingStudent(null);
+      await loadOverview();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal menyimpan sesi.', 'error');
+    } finally {
+      setSavingStudentId(null);
+    }
+  };
+
+  const handleSessionFieldChange = <K extends keyof AdminSession>(
+    sessionNo: number,
+    key: K,
+    value: AdminSession[K],
+  ) => {
+    setSessionDrafts((prev) => ({
+      ...prev,
+      [sessionNo]: {
+        ...prev[sessionNo],
+        [key]: value,
+      },
+    }));
+  };
+
+  const handleSaveSession = async (sessionNo: number) => {
+    if (!token) return;
+    const draft = sessionDrafts[sessionNo];
+    if (!draft) return;
+    setSavingSessionNo(sessionNo);
+    try {
+      await adminUpdateSession(token, {
+        sessionNo,
+        Date: draft.Date,
+        Time_Slot: draft.Time_Slot,
+        Meet_URL: draft.Meet_URL,
+        Worksheet_PDF_URL: draft.Worksheet_PDF_URL,
+        Answer_PDF_URL: draft.Answer_PDF_URL,
+        Recording_Drive_URL: draft.Recording_Drive_URL,
+        NotaKimia_URL: draft.NotaKimia_URL,
+        SimulasiKimia_URL: draft.SimulasiKimia_URL,
+        Is_Live_Open: draft.Is_Live_Open,
+      });
+      showToast(`Sesi ${sessionNo} berjaya dikemas kini dalam Google Sheets.`, 'success');
+      await loadOverview();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal menyimpan sesi.', 'error');
+    } finally {
+      setSavingSessionNo(null);
+    }
+  };
+
+  const handleToggleLiveQuick = async (session: AdminSession) => {
+    if (!token) return;
+    const nextLive = !session.Is_Live_Open;
+    setSavingSessionNo(session.Session_No);
+    try {
+      await adminUpdateSession(token, {
+        sessionNo: session.Session_No,
+        Is_Live_Open: nextLive,
+      });
+      showToast(
+        `Sesi ${session.Session_No}: Status LIVE ${nextLive ? 'DIBUKA' : 'DITUTUP'}.`,
+        'success',
+      );
+      await loadOverview();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal menukar status LIVE.', 'error');
+    } finally {
+      setSavingSessionNo(null);
+    }
+  };
+
+  const handleSaveSettings = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) return;
+    setSavingSettings(true);
+    try {
+      await adminUpdateSettings(token, settingsDraft);
+      showToast('Tetapan portal berjaya disimpan.', 'success');
+      await loadOverview();
+      onSettingsUpdated?.();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal menyimpan tetapan.', 'error');
+    } finally {
+      setSavingSettings(false);
+    }
+  };
+
+  const handleExportAttendanceCsv = () => {
+    const header = [
+      'Record_ID',
+      'Timestamp',
+      'Session_No',
+      'Student_Name',
+      'Student_Gmail',
+      'Attendance_Type',
+    ];
+    const escapeCell = (val: unknown) => {
+      const s = String(val ?? '');
+      return `"${s.replace(/"/g, '""')}"`;
+    };
+    const rows = filteredAttendance.map((r) =>
+      [
+        r.Record_ID,
+        r.Timestamp,
+        r.Session_No,
+        r.Student_Name,
+        r.Student_Gmail,
+        r.Attendance_Type,
+      ]
+        .map(escapeCell)
+        .join(','),
+    );
+    const csvContent = `\uFEFF${[header.join(','), ...rows].join('\n')}`;
+    const blob = new Blob([csvContent], { type: 'text/csv;charset=utf-8;' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = `Kehadiran_Akademi_Kimia_${new Date().toISOString().slice(0, 10)}.csv`;
+    link.click();
+    URL.revokeObjectURL(url);
+    showToast('Fail CSV kehadiran berjaya dieksport.', 'success');
+  };
+
+  if (!user || !token) {
+    return (
+      <main className="mx-auto max-w-2xl px-4 py-16">
+        <div className="glass-card p-8 text-center">
+          <ShieldCheck className="mx-auto h-12 w-12 text-[#2563EB]" />
+          <h1 className="mt-3 text-2xl font-extrabold text-[#0F172A]">
+            Pusat Kawalan Admin Cikgu Hafreez
+          </h1>
+          <p className="mt-1.5 text-sm text-slate-600">
+            Sila log masuk menggunakan emel admin (`cikguhafreez@gmail.com`) untuk mengakses
+            panel pengurusan.
+          </p>
+          <button
+            type="button"
+            onClick={onOpenLogin}
+            className="mt-5 rounded-2xl bg-[#0F172A] px-6 py-3 text-sm font-bold text-white"
+          >
+            Log Masuk Akaun Admin
+          </button>
+        </div>
+      </main>
+    );
+  }
+
+  if (loading && !data) {
+    return (
+      <main className="flex flex-col items-center justify-center py-24">
+        <Loader2 className="h-9 w-9 animate-spin text-[#2563EB]" />
+        <p className="mt-3 text-sm font-semibold text-slate-600">
+          Memuatkan Pusat Kawalan Admin...
+        </p>
+      </main>
+    );
+  }
+
+  if (error) {
+    return (
+      <main className="mx-auto max-w-2xl px-4 py-16">
+        <div className="glass-card p-8 text-center">
+          <ShieldAlert className="mx-auto h-12 w-12 text-[#DC2626]" />
+          <h2 className="mt-3 text-xl font-extrabold text-[#0F172A]">
+            Akses Admin Tidak Dibenarkan
+          </h2>
+          <p className="mt-1.5 text-sm text-slate-600">{error}</p>
+          <div className="mt-5 flex justify-center gap-3">
+            <button
+              type="button"
+              onClick={onOpenLogin}
+              className="rounded-xl bg-[#0F172A] px-5 py-2.5 text-sm font-bold text-white"
+            >
+              Tukar Akaun
+            </button>
+          </div>
+        </div>
+      </main>
+    );
+  }
+
+  if (!data) return null;
+
+  const maxLiveCount = Math.max(
+    1,
+    ...data.kpis.liveAttendanceBySession.map((x) => x.liveCount + x.recordingCount),
+  );
+
+  return (
+    <main className="mx-auto max-w-7xl space-y-8 px-3 pb-20 pt-6 sm:px-6">
+      {/* Header */}
+      <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+        <div>
+          <span className="inline-flex items-center gap-1.5 rounded-full bg-[#0F172A] px-3 py-1 text-xs font-bold text-[#F59E0B]">
+            <ShieldCheck className="h-3.5 w-3.5" />
+            PUSAT KAWALAN ADMIN • CIKGU HAFREEZ
+          </span>
+          <h1 className="mt-2 text-2xl font-extrabold text-[#0F172A] sm:text-3xl">
+            Pengurusan Pendaftaran, Sesi &amp; Kehadiran
+          </h1>
+        </div>
+        <button
+          type="button"
+          onClick={loadOverview}
+          className="inline-flex items-center gap-2 self-start rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700 shadow-sm hover:bg-slate-50"
+        >
+          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+          Segar Semula Data
+        </button>
+      </div>
+
+      {/* KPI Summary Bento Cards */}
+      <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="glass-card p-5">
+          <div className="flex items-center justify-between text-xs font-bold text-slate-500">
+            <span>JUMLAH PENDAFTAR</span>
+            <Users className="h-4 w-4 text-[#0F172A]" />
+          </div>
+          <p className="mt-2 font-mono text-3xl font-extrabold text-[#0F172A]">
+            {data.kpis.totalRegistered}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            {data.kpis.rejectedCount} ditolak
+          </p>
+        </div>
+
+        <div className="glass-card p-5">
+          <div className="flex items-center justify-between text-xs font-bold text-slate-500">
+            <span>PELAJAR AKTIF BERBAYAR</span>
+            <CheckCircle2 className="h-4 w-4 text-emerald-600" />
+          </div>
+          <p className="mt-2 font-mono text-3xl font-extrabold text-emerald-600">
+            {data.kpis.activePaid}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">Akses portal telah dibuka</p>
+        </div>
+
+        <div className="glass-card p-5">
+          <div className="flex items-center justify-between text-xs font-bold text-slate-500">
+            <span>MENUNGGU PENGESAHAN</span>
+            <Clock className="h-4 w-4 text-[#F59E0B]" />
+          </div>
+          <p className="mt-2 font-mono text-3xl font-extrabold text-[#F59E0B]">
+            {data.kpis.pendingCount}
+          </p>
+          <p className="mt-1 text-xs text-slate-500">
+            Potensi yuran: RM{data.kpis.pendingRevenueRM}
+          </p>
+        </div>
+
+        <div className="glass-dark p-5">
+          <div className="flex items-center justify-between text-xs font-bold text-slate-300">
+            <span>JUMLAH KUTIPAN (AKTIF)</span>
+            <Wallet className="h-4 w-4 text-[#F59E0B]" />
+          </div>
+          <p className="mt-2 font-mono text-3xl font-extrabold text-white">
+            RM{Number(data.kpis.totalRevenueRM).toFixed(2)}
+          </p>
+          <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-300">
+            <Eye className="h-3.5 w-3.5 text-blue-300" />
+            {(data.kpis.visitorCount ?? 0).toLocaleString('ms-MY')} pelawat portal
+          </p>
+        </div>
+      </section>
+
+      {/* Per-Session Attendance Bar Chart */}
+      <section className="glass-card p-5 sm:p-6">
+        <div className="mb-4 flex flex-wrap items-center justify-between gap-2">
+          <div className="flex items-center gap-2">
+            <BarChart3 className="h-4 w-4 text-[#2563EB]" />
+            <h2 className="text-sm font-extrabold uppercase tracking-wider text-[#0F172A]">
+              Statistik Kehadiran Live &amp; Rakaman Mengikut Sesi (Sesi 1–{data.sessions.length})
+            </h2>
+          </div>
+          <div className="flex items-center gap-4 text-xs font-semibold text-slate-600">
+            <span className="flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#2563EB]" /> Live
+            </span>
+            <span className="flex items-center gap-1.5">
+              <span className="h-2.5 w-2.5 rounded-full bg-[#F59E0B]" /> Rakaman
+            </span>
+          </div>
+        </div>
+
+        <div className="grid grid-cols-3 gap-3 sm:grid-cols-6">
+          {data.kpis.liveAttendanceBySession.map((stat) => {
+            const livePct = Math.round((stat.liveCount / maxLiveCount) * 100);
+            const recPct = Math.round((stat.recordingCount / maxLiveCount) * 100);
+            return (
+              <div key={stat.sessionNo} className="flex flex-col items-center">
+                <div className="flex h-24 w-full items-end justify-center gap-1 rounded-xl bg-slate-100/80 p-1.5">
+                  <div
+                    className="w-2.5 rounded-t bg-[#2563EB] transition-all"
+                    style={{ height: `${Math.max(stat.liveCount > 0 ? 12 : 0, livePct)}%` }}
+                    title={`Sesi ${stat.sessionNo} Live: ${stat.liveCount}`}
+                  />
+                  <div
+                    className="w-2.5 rounded-t bg-[#F59E0B] transition-all"
+                    style={{
+                      height: `${Math.max(stat.recordingCount > 0 ? 12 : 0, recPct)}%`,
+                    }}
+                    title={`Sesi ${stat.sessionNo} Rakaman: ${stat.recordingCount}`}
+                  />
+                </div>
+                <span className="mt-1.5 font-mono text-[11px] font-bold text-slate-700">
+                  S{stat.sessionNo}
+                </span>
+                <span className="text-[10px] text-slate-500">
+                  {stat.liveCount}/{stat.recordingCount}
+                </span>
+              </div>
+            );
+          })}
+        </div>
+      </section>
+
+      {/* Main Management Tabs */}
+      <div className="glass-pill inline-flex flex-wrap gap-1 rounded-2xl p-1.5">
+        <button
+          type="button"
+          onClick={() => setActiveTab('payments')}
+          className={`rounded-xl px-4 py-2 text-xs font-bold transition sm:text-sm ${
+            activeTab === 'payments'
+              ? 'bg-[#0F172A] text-white'
+              : 'text-slate-600 hover:text-[#0F172A]'
+          }`}
+        >
+          Semakan Bayaran &amp; Pelajar ({data.kpis.pendingCount} Menunggu)
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('sessions')}
+          className={`rounded-xl px-4 py-2 text-xs font-bold transition sm:text-sm ${
+            activeTab === 'sessions'
+              ? 'bg-[#0F172A] text-white'
+              : 'text-slate-600 hover:text-[#0F172A]'
+          }`}
+        >
+          Pengurusan Sesi &amp; Pautan
+        </button>
+        <button
+          type="button"
+          onClick={() => setActiveTab('attendance')}
+          className={`rounded-xl px-4 py-2 text-xs font-bold transition sm:text-sm ${
+            activeTab === 'attendance'
+              ? 'bg-[#0F172A] text-white'
+              : 'text-slate-600 hover:text-[#0F172A]'
+          }`}
+        >
+          Rekod Kehadiran &amp; Eksport CSV
+        </button>
+      </div>
+
+      {/* TAB 1: PAYMENT VERIFICATION & STUDENT ROSTER */}
+      {activeTab === 'payments' && (
+        <section className="glass-card overflow-hidden p-5 sm:p-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <h2 className="text-lg font-extrabold text-[#0F172A]">
+              Barisan Pengesahan Bayaran &amp; Senarai Pelajar
+            </h2>
+            <div className="flex flex-wrap gap-1.5">
+              {(['All', 'Pending', 'Active', 'Rejected'] as const).map((status) => (
+                <button
+                  key={status}
+                  type="button"
+                  onClick={() => setStatusFilter(status)}
+                  className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                    statusFilter === status
+                      ? 'bg-[#2563EB] text-white'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200'
+                  }`}
+                >
+                  {status === 'All'
+                    ? 'Semua'
+                    : status === 'Pending'
+                      ? 'Menunggu'
+                      : status === 'Active'
+                        ? 'Aktif'
+                        : 'Ditolak'}
+                </button>
+              ))}
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[820px] border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                  <th className="py-3 pr-4">Pelajar</th>
+                  <th className="py-3 pr-4">Sekolah / Tingkatan</th>
+                  <th className="py-3 pr-4">Pakej &amp; Sesi</th>
+                  <th className="py-3 pr-4">Status</th>
+                  <th className="py-3 pr-4">Resit</th>
+                  <th className="py-3 text-right">Tindakan</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200/70">
+                {filteredStudents.map((student) => (
+                  <tr key={student.Student_ID} className="hover:bg-slate-50/70">
+                    <td className="py-3.5 pr-4">
+                      <p className="font-bold text-[#0F172A]">{student.Full_Name}</p>
+                      <p className="text-xs text-slate-500">{student.Student_Gmail}</p>
+                      <p className="font-mono text-[11px] text-slate-400">
+                        {student.Student_ID} • WA: {student.Parent_WhatsApp}
+                      </p>
+                    </td>
+                    <td className="py-3.5 pr-4">
+                      <p className="font-medium text-slate-800">{student.School_Name}</p>
+                      <span className="inline-block rounded-md bg-slate-100 px-2 py-0.5 text-[11px] font-bold text-slate-700">
+                        {student.Form_Level === 'F3' ? 'Tingkatan 3' : 'Tingkatan 4'}
+                      </span>
+                    </td>
+                    <td className="py-3.5 pr-4">
+                      <p className="font-semibold text-[#0F172A]">
+                        {student.Selected_Package}
+                      </p>
+                      <p className="font-mono text-xs text-[#2563EB]">
+                        Sesi: {student.Unlocked_Sessions}
+                      </p>
+                    </td>
+                    <td className="py-3.5 pr-4">
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-1 text-xs font-bold ${
+                          student.Payment_Status === 'Active'
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : student.Payment_Status === 'Pending'
+                              ? 'bg-amber-100 text-amber-800'
+                              : 'bg-red-100 text-[#DC2626]'
+                        }`}
+                      >
+                        {student.Payment_Status === 'Active'
+                          ? 'Aktif'
+                          : student.Payment_Status === 'Pending'
+                            ? 'Menunggu'
+                            : 'Ditolak'}
+                      </span>
+                    </td>
+                    <td className="py-3.5 pr-4">
+                      <a
+                        href={student.Receipt_Drive_URL}
+                        target="_blank"
+                        rel="noreferrer"
+                        className="inline-flex items-center gap-1 rounded-lg border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-[#0F172A] hover:border-[#2563EB] hover:text-[#2563EB]"
+                      >
+                        Lihat Resit
+                        <ExternalLink className="h-3 w-3" />
+                      </a>
+                    </td>
+                    <td className="py-3.5 text-right">
+                      <div className="inline-flex flex-wrap justify-end gap-1.5">
+                        {student.Payment_Status !== 'Active' && (
+                          <button
+                            type="button"
+                            disabled={savingStudentId === student.Student_ID}
+                            onClick={() => handleApproveStudent(student.Student_ID)}
+                            className="inline-flex items-center gap-1 rounded-xl bg-emerald-600 px-3 py-1.5 text-xs font-bold text-white hover:bg-emerald-700 disabled:opacity-60"
+                          >
+                            <Check className="h-3.5 w-3.5" />
+                            Approve &amp; Buka Akses
+                          </button>
+                        )}
+                        <button
+                          type="button"
+                          onClick={() => openEditSessionsModal(student)}
+                          className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-100"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                          Ubah Sesi
+                        </button>
+                        {student.Payment_Status !== 'Rejected' && (
+                          <button
+                            type="button"
+                            disabled={savingStudentId === student.Student_ID}
+                            onClick={() => handleRejectStudent(student.Student_ID)}
+                            className="inline-flex items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-2.5 py-1.5 text-xs font-bold text-[#DC2626] hover:bg-red-100"
+                          >
+                            <XCircle className="h-3.5 w-3.5" />
+                            Tolak
+                          </button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* TAB 2: SESSION & LINK MANAGER + SETTINGS */}
+      {activeTab === 'sessions' && (
+        <div className="space-y-6">
+          {/* Settings Panel */}
+          <form onSubmit={handleSaveSettings} className="glass-card p-5 sm:p-6">
+            <div className="mb-4 flex items-center gap-2">
+              <Settings className="h-5 w-5 text-[#2563EB]" />
+              <h2 className="text-lg font-extrabold text-[#0F172A]">
+                Tetapan Sistem &amp; DuitNow QR (Tab Settings)
+              </h2>
+            </div>
+            <div className="grid gap-4 md:grid-cols-3">
+              <div className="md:col-span-3">
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  Banner Hebahan (Announcement_Banner)
+                </label>
+                <input
+                  type="text"
+                  value={settingsDraft.Announcement_Banner}
+                  onChange={(e) =>
+                    setSettingsDraft((p) => ({
+                      ...p,
+                      Announcement_Banner: e.target.value,
+                    }))
+                  }
+                  className="glass-input w-full rounded-xl px-3.5 py-2 text-sm"
+                />
+              </div>
+              <div className="md:col-span-2">
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  URL Gambar QR DuitNow (DuitNow_QR_Image_URL)
+                </label>
+                <input
+                  type="text"
+                  value={settingsDraft.DuitNow_QR_Image_URL}
+                  onChange={(e) =>
+                    setSettingsDraft((p) => ({
+                      ...p,
+                      DuitNow_QR_Image_URL: e.target.value,
+                    }))
+                  }
+                  placeholder="https://drive.google.com/uc?id=..."
+                  className="glass-input w-full rounded-xl px-3.5 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  Emel Admin (Dipisahkan koma)
+                </label>
+                <input
+                  type="text"
+                  value={settingsDraft.Admin_Emails}
+                  onChange={(e) =>
+                    setSettingsDraft((p) => ({ ...p, Admin_Emails: e.target.value }))
+                  }
+                  className="glass-input w-full rounded-xl px-3.5 py-2 text-sm"
+                />
+              </div>
+            </div>
+            <div className="mt-4 flex justify-end">
+              <button
+                type="submit"
+                disabled={savingSettings}
+                className="inline-flex items-center gap-2 rounded-xl bg-[#0F172A] px-5 py-2.5 text-xs font-bold text-white hover:bg-slate-800"
+              >
+                <Save className="h-3.5 w-3.5" />
+                {savingSettings ? 'Menyimpan...' : 'Simpan Tetapan'}
+              </button>
+            </div>
+          </form>
+
+          {/* 10 Sessions Link Manager */}
+          <div className="grid gap-4 lg:grid-cols-2">
+            {data.sessions.map((session) => {
+              const draft = sessionDrafts[session.Session_No] || session;
+              return (
+                <div key={session.Session_No} className="glass-card p-5">
+                  <div className="flex flex-wrap items-center justify-between gap-2">
+                    <div>
+                      <span className="font-mono text-xs font-extrabold text-[#2563EB]">
+                        SESI {session.Session_No} • {session.Chapter}
+                      </span>
+                      <h3 className="text-base font-extrabold text-[#0F172A]">
+                        {session.Topic_Title}
+                      </h3>
+                    </div>
+
+                    <button
+                      type="button"
+                      disabled={savingSessionNo === session.Session_No}
+                      onClick={() => handleToggleLiveQuick(session)}
+                      className={`inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 text-xs font-extrabold transition ${
+                        session.Is_Live_Open
+                          ? 'bg-[#DC2626] text-white shadow-sm'
+                          : 'border border-slate-300 bg-white text-slate-700 hover:bg-slate-100'
+                      }`}
+                    >
+                      <Radio className="h-3.5 w-3.5" />
+                      {session.Is_Live_Open ? 'LIVE DIBUKA' : 'LIVE DITUTUP'}
+                    </button>
+                  </div>
+
+                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
+                    <div>
+                      <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                        Tarikh
+                      </label>
+                      <input
+                        type="text"
+                        value={draft.Date}
+                        onChange={(e) =>
+                          handleSessionFieldChange(
+                            session.Session_No,
+                            'Date',
+                            e.target.value,
+                          )
+                        }
+                        className="glass-input w-full rounded-xl px-3 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                        Slot Masa
+                      </label>
+                      <input
+                        type="text"
+                        value={draft.Time_Slot}
+                        onChange={(e) =>
+                          handleSessionFieldChange(
+                            session.Session_No,
+                            'Time_Slot',
+                            e.target.value,
+                          )
+                        }
+                        className="glass-input w-full rounded-xl px-3 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                        Pautan Google Meet (Disembunyikan daripada paparan awam)
+                      </label>
+                      <input
+                        type="url"
+                        value={draft.Meet_URL}
+                        onChange={(e) =>
+                          handleSessionFieldChange(
+                            session.Session_No,
+                            'Meet_URL',
+                            e.target.value,
+                          )
+                        }
+                        className="glass-input w-full rounded-xl px-3 py-1.5 font-mono text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                        URL Modul PDF
+                      </label>
+                      <input
+                        type="url"
+                        value={draft.Worksheet_PDF_URL}
+                        onChange={(e) =>
+                          handleSessionFieldChange(
+                            session.Session_No,
+                            'Worksheet_PDF_URL',
+                            e.target.value,
+                          )
+                        }
+                        className="glass-input w-full rounded-xl px-3 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div>
+                      <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                        URL Skema Jawapan PDF
+                      </label>
+                      <input
+                        type="url"
+                        value={draft.Answer_PDF_URL}
+                        onChange={(e) =>
+                          handleSessionFieldChange(
+                            session.Session_No,
+                            'Answer_PDF_URL',
+                            e.target.value,
+                          )
+                        }
+                        className="glass-input w-full rounded-xl px-3 py-1.5 text-xs"
+                      />
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                        URL Rakaman Google Drive
+                      </label>
+                      <input
+                        type="url"
+                        value={draft.Recording_Drive_URL}
+                        onChange={(e) =>
+                          handleSessionFieldChange(
+                            session.Session_No,
+                            'Recording_Drive_URL',
+                            e.target.value,
+                          )
+                        }
+                        placeholder="https://drive.google.com/file/d/..."
+                        className="glass-input w-full rounded-xl px-3 py-1.5 text-xs"
+                      />
+                    </div>
+                  </div>
+
+                  <div className="mt-4 flex justify-end">
+                    <button
+                      type="button"
+                      disabled={savingSessionNo === session.Session_No}
+                      onClick={() => handleSaveSession(session.Session_No)}
+                      className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60"
+                    >
+                      <Save className="h-3.5 w-3.5" />
+                      {savingSessionNo === session.Session_No
+                        ? 'Menyimpan...'
+                        : `Simpan Sesi ${session.Session_No}`}
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
+
+      {/* TAB 3: ATTENDANCE ROSTER & CSV EXPORT */}
+      {activeTab === 'attendance' && (
+        <section className="glass-card overflow-hidden p-5 sm:p-6">
+          <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-extrabold text-[#0F172A]">
+                Rekod Kehadiran Pelajar ({filteredAttendance.length} rekod)
+              </h2>
+              <p className="text-xs text-slate-500">
+                Direkod automatik apabila pelajar klik &ldquo;Masuk Kelas Google Meet&rdquo;
+                atau &ldquo;Tonton Rakaman Ulangan&rdquo;.
+              </p>
+            </div>
+
+            <div className="flex flex-wrap items-center gap-2">
+              <select
+                value={attendanceSessionFilter}
+                onChange={(e) => setAttendanceSessionFilter(e.target.value)}
+                className="glass-input rounded-xl px-3 py-2 text-xs font-bold"
+              >
+                <option value="all">Semua Sesi (1–{data.sessions.length})</option>
+                {data.sessions.map((s) => (
+                  <option key={s.Session_No} value={String(s.Session_No)}>
+                    Sesi {s.Session_No}
+                  </option>
+                ))}
+              </select>
+
+              <select
+                value={attendanceTypeFilter}
+                onChange={(e) => setAttendanceTypeFilter(e.target.value)}
+                className="glass-input rounded-xl px-3 py-2 text-xs font-bold"
+              >
+                <option value="all">Semua Jenis</option>
+                <option value="Live">Live Sahaja</option>
+                <option value="Recording">Rakaman Sahaja</option>
+              </select>
+
+              <button
+                type="button"
+                onClick={handleExportAttendanceCsv}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F172A] px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
+              >
+                <Download className="h-3.5 w-3.5 text-[#F59E0B]" />
+                Eksport CSV
+              </button>
+            </div>
+          </div>
+
+          <div className="overflow-x-auto">
+            <table className="w-full min-w-[720px] border-collapse text-left text-sm">
+              <thead>
+                <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
+                  <th className="py-3 pr-4">ID Rekod</th>
+                  <th className="py-3 pr-4">Sesi</th>
+                  <th className="py-3 pr-4">Nama Pelajar</th>
+                  <th className="py-3 pr-4">Emel Gmail</th>
+                  <th className="py-3 pr-4">Jenis Kehadiran</th>
+                  <th className="py-3">Masa</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-slate-200/70">
+                {filteredAttendance.map((rec) => (
+                  <tr key={rec.Record_ID} className="hover:bg-slate-50/70">
+                    <td className="py-3 pr-4 font-mono text-xs text-slate-500">
+                      {rec.Record_ID}
+                    </td>
+                    <td className="py-3 pr-4 font-mono text-xs font-bold text-[#0F172A]">
+                      Sesi {rec.Session_No}
+                    </td>
+                    <td className="py-3 pr-4 font-semibold text-[#0F172A]">
+                      {rec.Student_Name}
+                    </td>
+                    <td className="py-3 pr-4 text-xs text-slate-600">{rec.Student_Gmail}</td>
+                    <td className="py-3 pr-4">
+                      <span
+                        className={`inline-flex rounded-full px-2.5 py-0.5 text-xs font-bold ${
+                          rec.Attendance_Type === 'Live'
+                            ? 'bg-blue-100 text-[#2563EB]'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {rec.Attendance_Type === 'Live' ? 'Live' : 'Rakaman'}
+                      </span>
+                    </td>
+                    <td className="py-3 font-mono text-xs text-slate-500">
+                      {new Date(rec.Timestamp).toLocaleString('ms-MY')}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
+
+      {/* Modal: Edit Unlocked Sessions */}
+      {editingStudent && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+          <div className="glass-card relative w-full max-w-md p-6">
+            <button
+              type="button"
+              onClick={() => setEditingStudent(null)}
+              className="absolute right-4 top-4 rounded-full p-1.5 text-slate-500 hover:bg-slate-100"
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            <h3 className="text-lg font-extrabold text-[#0F172A]">
+              Ubah Akses Sesi Pelajar
+            </h3>
+            <p className="mt-1 text-xs text-slate-600">
+              {editingStudent.Full_Name} ({editingStudent.Student_ID})
+            </p>
+
+            <div className="mt-4 grid grid-cols-3 gap-2">
+              {data.sessions.map((s) => {
+                const n = s.Session_No;
+                const active = editSessions.includes(n);
+                return (
+                  <button
+                    key={n}
+                    type="button"
+                    onClick={() =>
+                      setEditSessions((prev) =>
+                        prev.includes(n)
+                          ? prev.filter((x) => x !== n)
+                          : [...prev, n].sort((a, b) => a - b),
+                      )
+                    }
+                    className={`rounded-xl py-2.5 font-mono text-xs font-bold transition ${
+                      active
+                        ? 'bg-[#2563EB] text-white'
+                        : 'border border-slate-200 bg-white text-slate-600'
+                    }`}
+                  >
+                    Sesi {n}
+                  </button>
+                );
+              })}
+            </div>
+
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEditingStudent(null)}
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700"
+              >
+                Batal
+              </button>
+              <button
+                type="button"
+                disabled={savingStudentId === editingStudent.Student_ID}
+                onClick={handleSaveEditedSessions}
+                className="rounded-xl bg-[#0F172A] px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
+              >
+                Simpan Perubahan
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
+    </main>
+  );
+}
