@@ -39,9 +39,9 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
 
     window.google.accounts.id.initialize({
       client_id: googleClientId,
-      callback: (response) => {
+      callback: async (response) => {
         try {
-          loginWithGoogleCredential(response.credential);
+          await loginWithGoogleCredential(response.credential);
           showToast('Berjaya log masuk menggunakan akaun Google.', 'success');
           onClose();
           onSuccess?.();

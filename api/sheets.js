@@ -14,7 +14,12 @@ import {
   formatUnlockedSessions,
 } from './_lib/googleClient.js';
 import { calculatePackagePrice } from './_lib/mockStore.js';
-import { verifyUserFromRequest, isAdminEmail } from './_lib/auth.js';
+import {
+  verifyUserFromRequest,
+  verifyGoogleIdToken,
+  issueAppSessionToken,
+  isAdminEmail,
+} from './_lib/auth.js';
 
 function sanitizePublicSession(session) {
   // NEVER expose Meet_URL, Worksheet_PDF_URL, Answer_PDF_URL, or Recording_Drive_URL publicly
@@ -225,6 +230,19 @@ export default async function handler(req, res) {
       if (action === 'track-visit') {
         const visitorCount = await incrementVisitorCount();
         return res.status(200).json({ isMockMode, visitorCount });
+      }
+
+      if (action === 'create-session') {
+        const credential = String(body.credential || '').trim();
+        if (!credential) {
+          return res.status(400).json({ error: 'Token log masuk Google diperlukan.' });
+        }
+        const verifiedUser = await verifyGoogleIdToken(credential);
+        if (!verifiedUser) {
+          return res.status(401).json({ error: 'Pengesahan akaun Google gagal.' });
+        }
+        const session = issueAppSessionToken(verifiedUser);
+        return res.status(200).json(session);
       }
 
       if (action === 'register') {
@@ -560,7 +578,11 @@ export default async function handler(req, res) {
     return res.status(405).json({ error: 'Kaedah HTTP tidak dibenarkan.' });
   } catch (err) {
     console.error('[api/sheets] Error:', err);
-    return res.status(500).json({
+    const statusCode =
+      typeof err === 'object' && err !== null && 'statusCode' in err
+        ? Number(err.statusCode) || 500
+        : 500;
+    return res.status(statusCode).json({
       error: err instanceof Error ? err.message : 'Ralat pelayan dalaman.',
     });
   }

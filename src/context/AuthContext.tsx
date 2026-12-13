@@ -7,11 +7,13 @@ import {
   useState,
   type ReactNode,
 } from 'react';
+import { createAppSession } from '../lib/api';
 import type { AuthUser } from '../types';
 
 interface StoredAuth {
   token: string;
   user: AuthUser;
+  expiresAt?: number;
 }
 
 const STORAGE_KEY = 'akademi_kimia_auth_v1';
@@ -21,17 +23,15 @@ interface AuthContextValue {
   token: string | null;
   isGoogleOAuthEnabled: boolean;
   isAdminEmailHint: boolean;
-  loginWithGoogleCredential: (credential: string) => void;
+  loginWithGoogleCredential: (credential: string) => Promise<void>;
   logout: () => void;
 }
 
 const AuthContext = createContext<AuthContextValue | null>(null);
 
-function decodeJwtPayload(jwt: string): Record<string, unknown> | null {
+function decodeBase64UrlJson(segment: string): Record<string, unknown> | null {
   try {
-    const parts = jwt.split('.');
-    if (parts.length < 2) return null;
-    const base64 = parts[1].replace(/-/g, '+').replace(/_/g, '/');
+    const base64 = segment.replace(/-/g, '+').replace(/_/g, '/');
     const json = decodeURIComponent(
       atob(base64)
         .split('')
@@ -42,6 +42,24 @@ function decodeJwtPayload(jwt: string): Record<string, unknown> | null {
   } catch {
     return null;
   }
+}
+
+function decodeJwtPayload(jwt: string): Record<string, unknown> | null {
+  const parts = jwt.split('.');
+  if (parts.length < 2) return null;
+  return decodeBase64UrlJson(parts[1]);
+}
+
+function isStoredAuthExpired(stored: StoredAuth): boolean {
+  const nowSec = Math.floor(Date.now() / 1000);
+  if (stored.expiresAt && stored.expiresAt <= Date.now()) {
+    return true;
+  }
+  const payload = decodeJwtPayload(stored.token);
+  if (payload && typeof payload.exp === 'number' && payload.exp <= nowSec) {
+    return true;
+  }
+  return false;
 }
 
 export function AuthProvider({ children }: { children: ReactNode }) {
@@ -56,7 +74,8 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       if (
         parsed?.token &&
         !parsed.token.startsWith('demo:') &&
-        parsed?.user?.email
+        parsed?.user?.email &&
+        !isStoredAuthExpired(parsed)
       ) {
         return parsed;
       }
@@ -75,23 +94,44 @@ export function AuthProvider({ children }: { children: ReactNode }) {
     }
   }, [auth]);
 
-  const loginWithGoogleCredential = useCallback((credential: string) => {
+  useEffect(() => {
+    const handleExpired = () => {
+      setAuth(null);
+    };
+    window.addEventListener('akademi:session-expired', handleExpired);
+    return () => window.removeEventListener('akademi:session-expired', handleExpired);
+  }, []);
+
+  const loginWithGoogleCredential = useCallback(async (credential: string) => {
     const payload = decodeJwtPayload(credential);
     if (!payload || typeof payload.email !== 'string') {
       throw new Error('Token log masuk Google tidak sah.');
     }
-    setAuth({
-      token: credential,
-      user: {
-        email: payload.email.toLowerCase(),
-        name:
-          typeof payload.name === 'string'
-            ? payload.name
-            : payload.email.split('@')[0],
-        picture: typeof payload.picture === 'string' ? payload.picture : undefined,
-        isDemo: false,
-      },
-    });
+
+    try {
+      const session = await createAppSession(credential);
+      setAuth({
+        token: session.token,
+        expiresAt: session.expiresAt,
+        user: session.user,
+      });
+    } catch {
+      // Fallback to raw credential if session exchange endpoint is temporarily unreachable
+      const expMs = typeof payload.exp === 'number' ? payload.exp * 1000 : undefined;
+      setAuth({
+        token: credential,
+        expiresAt: expMs,
+        user: {
+          email: payload.email.toLowerCase(),
+          name:
+            typeof payload.name === 'string'
+              ? payload.name
+              : payload.email.split('@')[0],
+          picture: typeof payload.picture === 'string' ? payload.picture : undefined,
+          isDemo: false,
+        },
+      });
+    }
   }, []);
 
   const logout = useCallback(() => {

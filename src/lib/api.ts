@@ -20,6 +20,9 @@ async function parseJsonResponse<T>(res: Response): Promise<T> {
   }
 
   if (!res.ok) {
+    if (res.status === 401 && typeof window !== 'undefined') {
+      window.dispatchEvent(new CustomEvent('akademi:session-expired'));
+    }
     const errMsg =
       typeof data === 'object' && data !== null && 'error' in data
         ? String((data as { error: unknown }).error)
@@ -52,6 +55,19 @@ export async function trackSiteVisit(): Promise<{ isMockMode: boolean; visitorCo
     body: JSON.stringify({ action: 'track-visit' }),
   });
   return parseJsonResponse<{ isMockMode: boolean; visitorCount: number }>(res);
+}
+
+export async function createAppSession(credential: string): Promise<{
+  token: string;
+  expiresAt: number;
+  user: { email: string; name: string; picture?: string; isDemo?: boolean };
+}> {
+  const res = await fetch('/api/sheets?action=create-session', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action: 'create-session', credential }),
+  });
+  return parseJsonResponse(res);
 }
 
 export async function fetchStudentDashboard(token: string): Promise<StudentDashboardResponse> {
