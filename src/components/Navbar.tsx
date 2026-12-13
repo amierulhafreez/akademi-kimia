@@ -52,18 +52,18 @@ export function Navbar({
         </div>
       )}
 
-      <div className="mx-auto max-w-7xl px-3 pt-3 sm:px-6">
-        <nav className="glass-card flex items-center justify-between gap-4 px-4 py-2.5 sm:px-6">
-          <div className="flex shrink-0 items-center gap-3">
+      <div className="mx-auto max-w-7xl px-3 pb-1 pt-2.5 sm:px-6">
+        <nav className="glass-card flex items-center justify-between gap-2 px-3.5 py-2 sm:px-5">
+          <div className="flex shrink-0 items-center">
             <Link to="/" className="group flex items-center gap-2.5">
               <img
                 src="/icon-192.png"
                 alt="Logo Akademi Kimia"
-                className="h-11 w-11 shrink-0 rounded-2xl object-cover shadow-md transition-transform group-hover:scale-105"
+                className="h-9 w-9 shrink-0 rounded-xl object-cover shadow-sm transition-transform group-hover:scale-105 sm:h-10 sm:w-10 sm:rounded-2xl"
               />
               <div className="whitespace-nowrap">
                 <div className="flex items-center gap-2">
-                  <span className="text-base font-extrabold tracking-tight text-[#0F172A] sm:text-lg">
+                  <span className="text-sm font-extrabold tracking-tight text-[#0F172A] sm:text-base">
                     Akademi Kimia
                   </span>
                   {isMockMode && (
@@ -72,7 +72,7 @@ export function Navbar({
                     </span>
                   )}
                 </div>
-                <p className="text-[11px] font-medium text-slate-500">
+                <p className="hidden text-[10px] font-medium text-slate-500 xl:block">
                   akademikimia.cikguhafreez.my
                 </p>
               </div>
@@ -83,7 +83,7 @@ export function Navbar({
           <div className="hidden items-center gap-1 lg:flex">
             <Link
               to="/"
-              className={`whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold transition xl:text-sm ${
+              className={`inline-flex h-9 items-center whitespace-nowrap rounded-xl px-2.5 text-xs font-semibold transition xl:px-3 ${
                 isActive('/')
                   ? 'bg-[#0F172A] text-white'
                   : 'text-slate-700 hover:bg-slate-100/80'
@@ -93,26 +93,26 @@ export function Navbar({
             </Link>
             <Link
               to="/portal"
-              className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold transition xl:text-sm ${
+              className={`inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-xs font-semibold transition xl:px-3 ${
                 isActive('/portal')
                   ? 'bg-[#2563EB] text-white'
                   : 'text-slate-700 hover:bg-slate-100/80'
               }`}
             >
-              <GraduationCap className="h-4 w-4 shrink-0" />
+              <GraduationCap className="h-3.5 w-3.5 shrink-0" />
               Portal Pelajar
             </Link>
             {isAdminEmailHint && (
               <Link
                 to="/admin"
-                className={`inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold transition xl:text-sm ${
+                className={`inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-xs font-semibold transition xl:px-3 ${
                   isActive('/admin')
                     ? 'bg-[#0F172A] text-white'
                     : 'text-slate-700 hover:bg-slate-100/80'
                 }`}
               >
-                <ShieldCheck className="h-4 w-4 shrink-0 text-[#F59E0B]" />
-                Pusat Kawalan Admin
+                <ShieldCheck className="h-3.5 w-3.5 shrink-0 text-[#F59E0B]" />
+                Panel Admin
               </Link>
             )}
 
@@ -121,11 +121,11 @@ export function Navbar({
               <button
                 type="button"
                 onClick={() => setEcoOpen((prev) => !prev)}
-                className="inline-flex items-center gap-1 whitespace-nowrap rounded-xl px-3 py-2 text-xs font-semibold text-slate-700 transition hover:bg-slate-100/80 xl:text-sm"
+                className="inline-flex h-9 items-center gap-1 whitespace-nowrap rounded-xl px-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100/80 xl:px-3"
               >
                 Ekosistem
                 <ChevronDown
-                  className={`h-4 w-4 shrink-0 transition-transform ${ecoOpen ? 'rotate-180' : ''}`}
+                  className={`h-3.5 w-3.5 shrink-0 transition-transform ${ecoOpen ? 'rotate-180' : ''}`}
                 />
               </button>
               {ecoOpen && (
@@ -154,34 +154,38 @@ export function Navbar({
           </div>
 
           {/* Right Auth / CTA Actions */}
-          <div className="hidden items-center gap-2 lg:flex">
+          <div className="hidden shrink-0 items-center gap-2 lg:flex">
             <button
               type="button"
               onClick={onOpenEnroll}
-              className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#2563EB] px-3.5 py-2 text-xs font-bold text-white shadow-sm shadow-blue-600/20 transition hover:bg-blue-700 xl:text-sm"
+              className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl bg-[#2563EB] px-3 text-xs font-bold text-white shadow-sm shadow-blue-600/20 transition hover:bg-blue-700 xl:px-3.5"
             >
-              <Sparkles className="h-4 w-4 shrink-0" />
+              <Sparkles className="h-3.5 w-3.5 shrink-0" />
               Daftar Sekarang
             </button>
 
             {user ? (
-              <div className="flex items-center gap-2 rounded-xl border border-slate-200/80 bg-white/80 py-1 pl-2.5 pr-1.5">
-                <UserCheck className="h-4 w-4 shrink-0 text-emerald-600" />
-                <div className="max-w-[130px] truncate text-left">
-                  <p className="truncate text-xs font-bold text-[#0F172A]">{user.name}</p>
-                  <p className="truncate text-[10px] text-slate-500">{user.email}</p>
+              <div className="flex h-9 items-center gap-1.5 rounded-xl border border-slate-200/80 bg-white/90 pl-2.5 pr-1">
+                <UserCheck className="h-3.5 w-3.5 shrink-0 text-emerald-600" />
+                <div className="max-w-[100px] truncate text-left xl:max-w-[125px]">
+                  <p className="truncate text-[11px] font-bold leading-tight text-[#0F172A]">
+                    {user.name}
+                  </p>
+                  <p className="truncate text-[9px] leading-tight text-slate-500">
+                    {user.email}
+                  </p>
                 </div>
                 <button
                   type="button"
                   onClick={onOpenLogin}
-                  className="whitespace-nowrap rounded-lg bg-slate-100 px-2 py-1 text-[11px] font-semibold text-slate-700 hover:bg-slate-200"
+                  className="whitespace-nowrap rounded-lg bg-slate-100 px-2 py-1 text-[10px] font-semibold text-slate-700 hover:bg-slate-200"
                 >
                   Tukar
                 </button>
                 <button
                   type="button"
                   onClick={logout}
-                  className="rounded-lg p-1.5 text-slate-500 hover:bg-red-50 hover:text-[#DC2626]"
+                  className="rounded-lg p-1 text-slate-500 hover:bg-red-50 hover:text-[#DC2626]"
                   title="Log Keluar"
                   aria-label="Log Keluar"
                 >
@@ -192,9 +196,9 @@ export function Navbar({
               <button
                 type="button"
                 onClick={onOpenLogin}
-                className="inline-flex items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-white/90 px-3.5 py-2 text-xs font-bold text-[#0F172A] transition hover:bg-slate-50 xl:text-sm"
+                className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl border border-slate-300 bg-white/90 px-3 text-xs font-bold text-[#0F172A] transition hover:bg-slate-50 xl:px-3.5"
               >
-                <LogIn className="h-4 w-4 shrink-0" />
+                <LogIn className="h-3.5 w-3.5 shrink-0" />
                 Log Masuk Google
               </button>
             )}
