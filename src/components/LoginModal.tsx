@@ -98,7 +98,7 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
         <div className="mb-5">
           <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-[#2563EB]">
             <ShieldCheck className="h-3.5 w-3.5" />
-            Google OAuth 2.0 Portal Pelajar
+            Portal Pelajar Akademi Kimia
           </span>
           <h2 className="mt-2.5 text-2xl font-extrabold text-[#0F172A]">
             Log Masuk Akademi Kimia
@@ -111,17 +111,13 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
 
         {isGoogleOAuthEnabled ? (
           <div className="rounded-2xl border border-slate-200 bg-white/90 p-5 text-center">
-            <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
-              Log Masuk Akaun Google Rasmi
-            </p>
             <div ref={googleBtnRef} className="flex justify-center" />
           </div>
         ) : (
           <div className="rounded-2xl border border-red-200 bg-red-50/80 p-4 text-xs text-red-900">
-            <p className="font-bold">Google OAuth Belum Dikonfigurasi</p>
+            <p className="font-bold">Log Masuk Belum Tersedia</p>
             <p className="mt-1 text-red-800">
-              Tetapkan `VITE_GOOGLE_CLIENT_ID` di dalam fail persekitaran untuk mengaktifkan
-              log masuk Google.
+              Sila hubungi pentadbir Akademi Kimia untuk mengaktifkan akses log masuk.
             </p>
           </div>
         )}
