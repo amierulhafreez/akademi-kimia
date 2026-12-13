@@ -413,12 +413,9 @@ export async function incrementVisitorCount() {
   return next;
 }
 
-export async function uploadReceiptToDrive({ fileName, mimeType, base64Data, studentGmail }) {
-  const safeStudent = (studentGmail || 'pelajar').replace(/[^a-zA-Z0-9._@-]/g, '_');
-  const cleanName = `Resit_${safeStudent}_${Date.now()}_${fileName}`;
-
+async function uploadToDriveFolder({ cleanName, mimeType, base64Data, folderId }) {
   if (!isGoogleDriveConfigured()) {
-    const mockId = `mock-receipt-${Date.now()}`;
+    const mockId = `mock-drive-${Date.now()}`;
     const mockUrl = `https://drive.google.com/file/d/${mockId}/view`;
     mockDb.mockReceipts.set(mockId, {
       fileName: cleanName,
@@ -428,7 +425,7 @@ export async function uploadReceiptToDrive({ fileName, mimeType, base64Data, stu
     return {
       isMock: true,
       fileId: mockId,
-      receiptUrl: mockUrl,
+      fileUrl: mockUrl,
     };
   }
 
@@ -438,7 +435,7 @@ export async function uploadReceiptToDrive({ fileName, mimeType, base64Data, stu
   const createRes = await drive.files.create({
     requestBody: {
       name: cleanName,
-      parents: [process.env.GOOGLE_DRIVE_FOLDER_ID],
+      parents: [folderId],
     },
     media: {
       mimeType,
@@ -458,14 +455,50 @@ export async function uploadReceiptToDrive({ fileName, mimeType, base64Data, stu
     supportsAllDrives: true,
   });
 
-  const receiptUrl =
+  const fileUrl =
     createRes.data.webViewLink || `https://drive.google.com/file/d/${fileId}/view`;
 
   return {
     isMock: false,
     fileId,
-    receiptUrl,
+    fileUrl,
   };
+}
+
+export async function uploadReceiptToDrive({ fileName, mimeType, base64Data, studentGmail }) {
+  const safeStudent = (studentGmail || 'pelajar').replace(/[^a-zA-Z0-9._@-]/g, '_');
+  const cleanName = `Resit_${safeStudent}_${Date.now()}_${fileName}`;
+  const result = await uploadToDriveFolder({
+    cleanName,
+    mimeType,
+    base64Data,
+    folderId: process.env.GOOGLE_DRIVE_FOLDER_ID,
+  });
+  return {
+    isMock: result.isMock,
+    fileId: result.fileId,
+    receiptUrl: result.fileUrl,
+  };
+}
+
+export async function uploadModuleFileToDrive({
+  fileName,
+  mimeType,
+  base64Data,
+  uploadKind,
+  sessionNo,
+}) {
+  const prefix = uploadKind === 'answer' ? 'Skema' : 'Modul';
+  const cleanFile = String(fileName || 'dokumen.pdf').replace(/[^a-zA-Z0-9._-]/g, '_');
+  const cleanName = `${prefix}_Sesi${sessionNo || 'X'}_${Date.now()}_${cleanFile}`;
+  const targetFolderId =
+    process.env.GOOGLE_DRIVE_MODULES_FOLDER_ID || process.env.GOOGLE_DRIVE_FOLDER_ID;
+  return uploadToDriveFolder({
+    cleanName,
+    mimeType,
+    base64Data,
+    folderId: targetFolderId,
+  });
 }
 
 export { parseUnlockedSessions, formatUnlockedSessions };

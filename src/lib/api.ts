@@ -102,6 +102,24 @@ export async function uploadReceiptFile(
   return parseJsonResponse<{ isMock: boolean; fileId: string; receiptUrl: string }>(res);
 }
 
+export async function adminUploadSessionPdf(
+  token: string,
+  payload: {
+    fileName: string;
+    mimeType: string;
+    fileBase64: string;
+    uploadKind: 'module' | 'answer';
+    sessionNo: number;
+  },
+): Promise<{ isMock: boolean; fileId: string; fileUrl: string }> {
+  const res = await fetch('/api/upload-receipt', {
+    method: 'POST',
+    headers: authHeaders(token),
+    body: JSON.stringify(payload),
+  });
+  return parseJsonResponse<{ isMock: boolean; fileId: string; fileUrl: string }>(res);
+}
+
 export interface RegisterStudentPayload {
   Full_Name: string;
   Form_Level: FormLevel;

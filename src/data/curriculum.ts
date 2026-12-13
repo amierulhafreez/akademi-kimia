@@ -176,6 +176,19 @@ export const SERIES_CATALOG: SeriesDefinition[] = [
     timeSlot: '8:30 PM – 10:00 PM',
   },
   {
+    id: 'siri-khas-ujian',
+    code: 'SIRI KHAS',
+    title: 'Siri Khas: Sesi Khas & Ujian Lengkap Sistem',
+    shortTitle: 'Siri Khas',
+    subtitle:
+      '1 Sesi Khas berstruktur (1 jam 30 minit) untuk kelas pecutan khas & pengesahan aliran pembayaran, kelas LIVE dan muat turun modul.',
+    targetAudience: 'Semua Pelajar Kimia KSSM (Sesi Khas Terbuka)',
+    basePricePerClassRM: BASE_CLASS_PRICE_RM,
+    status: 'open',
+    sessionCount: 1,
+    timeSlot: '8:30 PM – 10:00 PM',
+  },
+  {
     id: 'siri-jadual-berkala-ikatan',
     code: 'SIRI 02',
     title: 'Siri Jadual Berkala & Ikatan Kimia',

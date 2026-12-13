@@ -15,6 +15,7 @@ import {
   Settings,
   ShieldAlert,
   ShieldCheck,
+  UploadCloud,
   Users,
   Wallet,
   X,
@@ -26,6 +27,7 @@ import {
   adminUpdateSession,
   adminUpdateSettings,
   adminUpdateStudent,
+  adminUploadSessionPdf,
   fetchAdminOverview,
 } from '../lib/api';
 import { parseUnlockedList } from '../data/curriculum';
@@ -63,6 +65,7 @@ export function AdminDashboardPage({
   // Session inline drafts
   const [sessionDrafts, setSessionDrafts] = useState<Record<number, AdminSession>>({});
   const [savingSessionNo, setSavingSessionNo] = useState<number | null>(null);
+  const [uploadingPdfKey, setUploadingPdfKey] = useState<string | null>(null);
 
   // Settings draft
   const [settingsDraft, setSettingsDraft] = useState({
@@ -246,6 +249,59 @@ export function AdminDashboardPage({
       showToast(err instanceof Error ? err.message : 'Gagal menukar status LIVE.', 'error');
     } finally {
       setSavingSessionNo(null);
+    }
+  };
+
+  const handleUploadSessionPdf = async (
+    sessionNo: number,
+    uploadKind: 'module' | 'answer',
+    file: File | undefined,
+  ) => {
+    if (!token || !file) return;
+    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
+      showToast('Sila pilih fail dalam format PDF sahaja.', 'error');
+      return;
+    }
+    if (file.size > 4 * 1024 * 1024) {
+      showToast('Saiz fail PDF mestilah di bawah 4MB.', 'error');
+      return;
+    }
+
+    const uploadKey = `${sessionNo}-${uploadKind}`;
+    setUploadingPdfKey(uploadKey);
+    try {
+      const base64 = await new Promise<string>((resolve, reject) => {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result || ''));
+        reader.onerror = () => reject(new Error('Gagal membaca fail PDF.'));
+        reader.readAsDataURL(file);
+      });
+
+      const uploaded = await adminUploadSessionPdf(token, {
+        fileName: file.name,
+        mimeType: 'application/pdf',
+        fileBase64: base64,
+        uploadKind,
+        sessionNo,
+      });
+
+      const fieldName = uploadKind === 'module' ? 'Worksheet_PDF_URL' : 'Answer_PDF_URL';
+      handleSessionFieldChange(sessionNo, fieldName, uploaded.fileUrl);
+
+      await adminUpdateSession(token, {
+        sessionNo,
+        [fieldName]: uploaded.fileUrl,
+      });
+
+      showToast(
+        `${uploadKind === 'module' ? 'Modul PDF' : 'Skema PDF'} Sesi ${sessionNo} berjaya dimuat naik ke Google Drive & disimpan!`,
+        'success',
+      );
+      await loadOverview();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal memuat naik fail PDF.', 'error');
+    } finally {
+      setUploadingPdfKey(null);
     }
   };
 
@@ -823,9 +879,31 @@ export function AdminDashboardPage({
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[11px] font-bold text-slate-600">
-                        URL Modul PDF
-                      </label>
+                      <div className="mb-1 flex items-center justify-between gap-2">
+                        <label className="text-[11px] font-bold text-slate-600">
+                          URL Modul PDF
+                        </label>
+                        <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-[#2563EB] hover:bg-blue-100">
+                          <UploadCloud className="h-3 w-3" />
+                          {uploadingPdfKey === `${session.Session_No}-module`
+                            ? 'Memuat naik...'
+                            : 'Muat Naik PDF'}
+                          <input
+                            type="file"
+                            accept=".pdf,application/pdf"
+                            disabled={uploadingPdfKey === `${session.Session_No}-module`}
+                            onChange={(e) => {
+                              handleUploadSessionPdf(
+                                session.Session_No,
+                                'module',
+                                e.target.files?.[0],
+                              );
+                              e.target.value = '';
+                            }}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
                       <input
                         type="url"
                         value={draft.Worksheet_PDF_URL}
@@ -836,13 +914,36 @@ export function AdminDashboardPage({
                             e.target.value,
                           )
                         }
+                        placeholder="Atau tampal pautan Drive PDF"
                         className="glass-input w-full rounded-xl px-3 py-1.5 text-xs"
                       />
                     </div>
                     <div>
-                      <label className="mb-1 block text-[11px] font-bold text-slate-600">
-                        URL Skema Jawapan PDF
-                      </label>
+                      <div className="mb-1 flex items-center justify-between gap-2">
+                        <label className="text-[11px] font-bold text-slate-600">
+                          URL Skema Jawapan PDF
+                        </label>
+                        <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 hover:bg-amber-100">
+                          <UploadCloud className="h-3 w-3" />
+                          {uploadingPdfKey === `${session.Session_No}-answer`
+                            ? 'Memuat naik...'
+                            : 'Muat Naik PDF'}
+                          <input
+                            type="file"
+                            accept=".pdf,application/pdf"
+                            disabled={uploadingPdfKey === `${session.Session_No}-answer`}
+                            onChange={(e) => {
+                              handleUploadSessionPdf(
+                                session.Session_No,
+                                'answer',
+                                e.target.files?.[0],
+                              );
+                              e.target.value = '';
+                            }}
+                            className="hidden"
+                          />
+                        </label>
+                      </div>
                       <input
                         type="url"
                         value={draft.Answer_PDF_URL}
@@ -853,6 +954,7 @@ export function AdminDashboardPage({
                             e.target.value,
                           )
                         }
+                        placeholder="Atau tampal pautan Drive PDF"
                         className="glass-input w-full rounded-xl px-3 py-1.5 text-xs"
                       />
                     </div>

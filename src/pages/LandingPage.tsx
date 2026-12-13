@@ -412,7 +412,7 @@ export function LandingPage({
         </div>
 
         {/* Series Selector Navigation Cards */}
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
           {SERIES_CATALOG.map((series) => {
             const selected = series.id === activeSeries.id;
             const isOpen = series.status === 'open';
@@ -471,12 +471,18 @@ export function LandingPage({
                   }`}
                 >
                   <span>{count} Sesi • 90m/sesi</span>
-                  <span className="font-mono font-bold">
-                    {formatRM(pricing.discountedRM)}{' '}
-                    <span className={selected ? 'text-emerald-300' : 'text-emerald-700'}>
-                      (-15%)
+                  {count > 1 ? (
+                    <span className="font-mono font-bold">
+                      {formatRM(pricing.discountedRM)}{' '}
+                      <span className={selected ? 'text-emerald-300' : 'text-emerald-700'}>
+                        (-15%)
+                      </span>
                     </span>
-                  </span>
+                  ) : (
+                    <span className="font-mono font-bold">
+                      RM{series.basePricePerClassRM}
+                    </span>
+                  )}
                 </div>
               </button>
             );
@@ -515,25 +521,119 @@ export function LandingPage({
               </p>
             </div>
 
-            <div className="shrink-0 rounded-2xl border border-blue-200/80 bg-blue-50/70 px-4 py-3 text-left lg:text-right">
-              <p className="text-[11px] font-bold uppercase tracking-wider text-[#2563EB]">
-                Semua Sesi Siri (Diskaun 15%)
-              </p>
-              <div className="mt-0.5 flex items-baseline gap-2 lg:justify-end">
-                <span className="font-mono text-sm font-semibold text-slate-400 line-through">
-                  RM{activeSeriesPricing.normalRM}
-                </span>
-                <span className="font-mono text-2xl font-extrabold text-[#0F172A]">
-                  {formatRM(activeSeriesPricing.discountedRM)}
-                </span>
+            {activeSeries.id === 'siri-khas-ujian' ? (
+              <div className="shrink-0 rounded-2xl border border-blue-200/80 bg-blue-50/70 px-4 py-3 text-left lg:text-right">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#2563EB]">
+                  Yuran Sesi Khas
+                </p>
+                <p className="mt-0.5 font-mono text-2xl font-extrabold text-[#0F172A]">
+                  RM{BASE_CLASS_PRICE_RM.toFixed(2)}
+                </p>
+                <p className="text-[11px] font-bold text-slate-600">
+                  1 Sesi Khas • 1 Jam 30 Minit
+                </p>
               </div>
-              <p className="text-[11px] font-bold text-emerald-700">
-                Jimat {formatRM(activeSeriesPricing.savingsRM)} • Asas RM15.00/kelas
-              </p>
-            </div>
+            ) : (
+              <div className="shrink-0 rounded-2xl border border-blue-200/80 bg-blue-50/70 px-4 py-3 text-left lg:text-right">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-[#2563EB]">
+                  Semua Sesi Siri (Diskaun 15%)
+                </p>
+                <div className="mt-0.5 flex items-baseline gap-2 lg:justify-end">
+                  <span className="font-mono text-sm font-semibold text-slate-400 line-through">
+                    RM{activeSeriesPricing.normalRM}
+                  </span>
+                  <span className="font-mono text-2xl font-extrabold text-[#0F172A]">
+                    {formatRM(activeSeriesPricing.discountedRM)}
+                  </span>
+                </div>
+                <p className="text-[11px] font-bold text-emerald-700">
+                  Jimat {formatRM(activeSeriesPricing.savingsRM)} • Asas RM15.00/kelas
+                </p>
+              </div>
+            )}
           </div>
 
-          {activeSeries.status === 'open' ? (
+          {activeSeries.id === 'siri-khas-ujian' ? (
+            <div className="grid gap-5 lg:grid-cols-12">
+              <div className="rounded-2xl border border-slate-200/90 bg-white/90 p-5 shadow-sm lg:col-span-7">
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <div className="flex items-center gap-2">
+                    <span className="rounded-lg bg-[#0F172A] px-2.5 py-0.5 font-mono text-xs font-extrabold text-white">
+                      SESI KHAS
+                    </span>
+                    <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
+                      {sessions[0]?.Chapter || 'Bab 2.1–2.2'}
+                    </span>
+                  </div>
+                  {sessions[0]?.Is_Live_Open && (
+                    <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DC2626] px-2.5 py-0.5 text-[11px] font-extrabold text-white">
+                      <span className="live-dot h-1.5 w-1.5 rounded-full bg-white" />
+                      SEDANG LIVE
+                    </span>
+                  )}
+                </div>
+
+                <h4 className="mt-3 text-lg font-extrabold text-[#0F172A]">
+                  {sessions[0]?.Topic_Title ||
+                    'Konsep Jirim, Lengkung Pemanasan/Penyejukan & Model Atom'}
+                </h4>
+                <p className="mt-1 text-xs text-slate-500">
+                  {sessions[0]?.Date || '14 Dis 2026'} •{' '}
+                  {sessions[0]?.Time_Slot || '8:30 PM – 10:00 PM'}
+                </p>
+
+                {SIRI_1_LESSON_BLUEPRINTS[1] && (
+                  <ul className="mt-3 space-y-1.5 rounded-xl bg-slate-50/90 p-3">
+                    {SIRI_1_LESSON_BLUEPRINTS[1].segments.map((seg, segIdx) => (
+                      <li
+                        key={segIdx}
+                        className="flex items-start gap-2 text-xs text-slate-600"
+                      >
+                        <span className="mt-0.5 shrink-0 rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#2563EB] shadow-2xs">
+                          {seg.minutes}
+                        </span>
+                        <span>{seg.focus}</span>
+                      </li>
+                    ))}
+                  </ul>
+                )}
+              </div>
+
+              <div className="glass-dark flex flex-col justify-between p-6 lg:col-span-5">
+                <div>
+                  <span className="text-xs font-bold uppercase tracking-wider text-amber-300">
+                    Pendaftaran Sesi Khas
+                  </span>
+                  <h4 className="mt-1.5 text-xl font-extrabold text-white">
+                    Uji Aliran Lengkap Sistem
+                  </h4>
+                  <p className="mt-1 text-xs leading-relaxed text-slate-300">
+                    Daftar Sesi Khas (RM15.00), muat naik resit DuitNow, sahkan di Panel
+                    Admin, sertai Google Meet LIVE dan muat turun modul PDF.
+                  </p>
+                  <p className="mt-4 font-mono text-3xl font-extrabold text-white">
+                    RM{BASE_CLASS_PRICE_RM.toFixed(2)}
+                  </p>
+                </div>
+
+                <div className="mt-5 flex flex-col gap-2.5">
+                  <button
+                    type="button"
+                    onClick={() => onOpenEnroll('custom', 1)}
+                    className="w-full rounded-xl bg-[#2563EB] py-3 text-sm font-extrabold text-white shadow-lg shadow-blue-600/30 transition hover:bg-blue-500"
+                  >
+                    Daftar Sesi Khas &amp; Bayar DuitNow
+                  </button>
+                  <Link
+                    to="/portal"
+                    className="w-full rounded-xl border border-white/20 bg-white/10 py-2.5 text-center text-xs font-bold text-white hover:bg-white/15"
+                  >
+                    Terus ke Portal Pelajar →
+                  </Link>
+                </div>
+              </div>
+            </div>
+          ) : activeSeries.status === 'open' ? (
             <>
               {/* Bayaran Masuk Dalam Siri Ini */}
               <div className="space-y-3">
