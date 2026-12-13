@@ -12,30 +12,7 @@ export function extractBearerToken(req) {
 
 export async function verifyUserFromRequest(req) {
   const token = extractBearerToken(req);
-  if (!token) return null;
-
-  // Demo mode token format: demo:<email>|<name>
-  const allowDemo =
-    process.env.ALLOW_DEMO_AUTH !== 'false' &&
-    (!process.env.GOOGLE_CLIENT_ID || token.startsWith('demo:'));
-
-  if (token.startsWith('demo:')) {
-    if (!allowDemo) {
-      throw new Error('Mod Demo dilumpuhkan apabila Google OAuth aktif.');
-    }
-    const raw = token.slice(5);
-    const [emailPart, namePart] = raw.split('|');
-    const email = (emailPart || '').trim().toLowerCase();
-    if (!email || !email.includes('@')) {
-      return null;
-    }
-    return {
-      email,
-      name: (namePart || email.split('@')[0]).trim(),
-      picture: '',
-      isDemo: true,
-    };
-  }
+  if (!token || token.startsWith('demo:')) return null;
 
   const clientId = process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID;
   if (!clientId) {

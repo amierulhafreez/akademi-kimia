@@ -1,7 +1,7 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef } from 'react';
 import { motion } from 'framer-motion';
-import { CheckCircle2, Mail, ShieldCheck, Sparkles, User, X } from 'lucide-react';
-import { DEMO_PERSONAS, useAuth } from '../context/AuthContext';
+import { ShieldCheck, X } from 'lucide-react';
+import { useAuth } from '../context/AuthContext';
 import { useToast } from './Toast';
 
 declare global {
@@ -27,12 +27,9 @@ interface LoginModalProps {
 }
 
 export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
-  const { isGoogleOAuthEnabled, loginWithDemoPersona, loginWithGoogleCredential, user } =
-    useAuth();
+  const { isGoogleOAuthEnabled, loginWithGoogleCredential } = useAuth();
   const { showToast } = useToast();
   const googleBtnRef = useRef<HTMLDivElement | null>(null);
-  const [customGmail, setCustomGmail] = useState('');
-  const [customName, setCustomName] = useState('');
 
   const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) || '';
 
@@ -61,7 +58,7 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
     window.google.accounts.id.renderButton(googleBtnRef.current, {
       theme: 'outline',
       size: 'large',
-      width: 340,
+      width: 320,
       text: 'signin_with',
       shape: 'pill',
     });
@@ -77,26 +74,6 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
 
   if (!open) return null;
 
-  const handleSelectPersona = (personaUser: { email: string; name: string }) => {
-    loginWithDemoPersona({ ...personaUser, isDemo: true });
-    showToast(`Log masuk sebagai ${personaUser.name}`, 'success');
-    onClose();
-    onSuccess?.();
-  };
-
-  const handleCustomSubmit = (e: React.FormEvent) => {
-    e.preventDefault();
-    const email = customGmail.trim().toLowerCase();
-    if (!email || !email.includes('@')) {
-      showToast('Sila masukkan alamat Emel Gmail yang sah.', 'error');
-      return;
-    }
-    handleSelectPersona({
-      email,
-      name: customName.trim() || email.split('@')[0],
-    });
-  };
-
   return (
     <div
       role="dialog"
@@ -107,7 +84,7 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
       <motion.div
         initial={{ opacity: 0, scale: 0.96, y: 12 }}
         animate={{ opacity: 1, scale: 1, y: 0 }}
-        className="glass-card relative max-h-[90vh] w-full max-w-lg overflow-y-auto p-6 sm:p-7"
+        className="glass-card relative w-full max-w-md p-6 sm:p-7"
       >
         <button
           type="button"
@@ -133,104 +110,21 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
         </div>
 
         {isGoogleOAuthEnabled ? (
-          <div className="mb-6 rounded-2xl border border-slate-200 bg-white/80 p-4 text-center">
+          <div className="rounded-2xl border border-slate-200 bg-white/90 p-5 text-center">
             <p className="mb-3 text-xs font-semibold uppercase tracking-wider text-slate-500">
               Log Masuk Akaun Google Rasmi
             </p>
             <div ref={googleBtnRef} className="flex justify-center" />
           </div>
         ) : (
-          <div className="mb-5 rounded-2xl border border-amber-200 bg-amber-50/80 p-3.5 text-xs text-amber-900">
-            <p className="font-bold">Mod Pratonton Demo Aktif</p>
-            <p className="mt-0.5 text-amber-800">
-              `VITE_GOOGLE_CLIENT_ID` belum ditetapkan. Pilih profil demo di bawah atau masukkan
-              Emel Gmail pelajar yang baru anda daftarkan untuk menguji aliran portal.
+          <div className="rounded-2xl border border-red-200 bg-red-50/80 p-4 text-xs text-red-900">
+            <p className="font-bold">Google OAuth Belum Dikonfigurasi</p>
+            <p className="mt-1 text-red-800">
+              Tetapkan `VITE_GOOGLE_CLIENT_ID` di dalam fail persekitaran untuk mengaktifkan
+              log masuk Google.
             </p>
           </div>
         )}
-
-        <div className="space-y-2.5">
-          <p className="text-xs font-bold uppercase tracking-wider text-slate-500">
-            Pilih Akaun Demo Pantas
-          </p>
-          {DEMO_PERSONAS.map((persona) => {
-            const selected = user?.email === persona.user.email;
-            return (
-              <button
-                key={persona.id}
-                type="button"
-                onClick={() => handleSelectPersona(persona.user)}
-                className={`flex w-full items-start justify-between gap-3 rounded-2xl border p-3.5 text-left transition ${
-                  selected
-                    ? 'border-[#2563EB] bg-blue-50/70'
-                    : 'border-slate-200/90 bg-white/80 hover:border-slate-300 hover:bg-white'
-                }`}
-              >
-                <div className="flex items-start gap-3">
-                  <div className="mt-0.5 flex h-9 w-9 shrink-0 items-center justify-center rounded-xl bg-[#0F172A] text-white">
-                    {persona.id.startsWith('admin') ? (
-                      <Sparkles className="h-4 w-4 text-[#F59E0B]" />
-                    ) : (
-                      <User className="h-4 w-4" />
-                    )}
-                  </div>
-                  <div>
-                    <p className="text-sm font-bold text-[#0F172A]">{persona.label}</p>
-                    <p className="text-xs text-slate-500">{persona.user.email}</p>
-                    <p className="mt-1 text-xs text-slate-600">{persona.description}</p>
-                  </div>
-                </div>
-                <div className="flex shrink-0 flex-col items-end gap-1">
-                  <span
-                    className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                      persona.id.startsWith('active')
-                        ? 'bg-emerald-100 text-emerald-700'
-                        : persona.id.startsWith('pending')
-                          ? 'bg-amber-100 text-amber-800'
-                          : persona.id.startsWith('admin')
-                            ? 'bg-slate-900 text-[#F59E0B]'
-                            : 'bg-slate-100 text-slate-600'
-                    }`}
-                  >
-                    {persona.badge}
-                  </span>
-                  {selected && <CheckCircle2 className="h-4 w-4 text-[#2563EB]" />}
-                </div>
-              </button>
-            );
-          })}
-        </div>
-
-        <form onSubmit={handleCustomSubmit} className="mt-5 border-t border-slate-200/80 pt-4">
-          <p className="mb-2 text-xs font-bold uppercase tracking-wider text-slate-500">
-            Atau Uji Dengan Emel Gmail Sendiri
-          </p>
-          <div className="grid gap-2 sm:grid-cols-2">
-            <input
-              type="text"
-              value={customName}
-              onChange={(e) => setCustomName(e.target.value)}
-              placeholder="Nama Pelajar (pilihan)"
-              className="glass-input rounded-xl px-3 py-2 text-sm"
-            />
-            <div className="relative">
-              <Mail className="pointer-events-none absolute left-3 top-2.5 h-4 w-4 text-slate-400" />
-              <input
-                type="email"
-                value={customGmail}
-                onChange={(e) => setCustomGmail(e.target.value)}
-                placeholder="pelajar@gmail.com"
-                className="glass-input w-full rounded-xl py-2 pl-9 pr-3 text-sm"
-              />
-            </div>
-          </div>
-          <button
-            type="submit"
-            className="mt-2.5 w-full rounded-xl bg-[#0F172A] py-2.5 text-sm font-bold text-white transition hover:bg-slate-800"
-          >
-            Teruskan Dengan Emel Ini
-          </button>
-        </form>
       </motion.div>
     </div>
   );
