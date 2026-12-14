@@ -35,7 +35,11 @@ import {
 interface LandingPageProps {
   sessions: PublicSession[];
   visitorCount: number | null;
-  onOpenEnroll: (packageId?: PackageId, sessionNo?: number | null) => void;
+  onOpenEnroll: (
+    packageId?: PackageId,
+    sessionNo?: number | null,
+    seriesId?: string,
+  ) => void;
   onOpenLogin: () => void;
 }
 
@@ -619,7 +623,7 @@ export function LandingPage({
                 <div className="mt-5 flex flex-col gap-2.5">
                   <button
                     type="button"
-                    onClick={() => onOpenEnroll('custom', 1)}
+                    onClick={() => onOpenEnroll('custom', 1, 'siri-khas-ujian')}
                     className="w-full rounded-xl bg-[#2563EB] py-3 text-sm font-extrabold text-white shadow-lg shadow-blue-600/30 transition hover:bg-blue-500"
                   >
                     Daftar Sesi Khas &amp; Bayar DuitNow
@@ -741,7 +745,7 @@ export function LandingPage({
 
                         <button
                           type="button"
-                          onClick={() => onOpenEnroll(pkg.id)}
+                          onClick={() => onOpenEnroll(pkg.id, null, activeSeries.id)}
                           className={`mt-5 w-full rounded-xl py-2.5 text-xs font-extrabold transition sm:text-sm ${
                             isPopular
                               ? 'bg-[#2563EB] text-white shadow-lg shadow-blue-600/30 hover:bg-blue-500'
@@ -882,7 +886,9 @@ export function LandingPage({
                             </a>
                             <button
                               type="button"
-                              onClick={() => onOpenEnroll('custom', session.Session_No)}
+                              onClick={() =>
+                                onOpenEnroll('custom', session.Session_No, activeSeries.id)
+                              }
                               className="rounded-xl bg-[#0F172A] px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#2563EB]"
                             >
                               Daftar Sesi Ini

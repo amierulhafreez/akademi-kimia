@@ -29,6 +29,7 @@ function AppShell() {
   const [enrollOpen, setEnrollOpen] = useState(false);
   const [enrollPackageId, setEnrollPackageId] = useState<PackageId>('full');
   const [enrollSessionNo, setEnrollSessionNo] = useState<number | null>(null);
+  const [enrollSeriesId, setEnrollSeriesId] = useState<string>('siri-persediaan-f4-f5');
 
   const loadPublic = useCallback(async () => {
     try {
@@ -60,9 +61,14 @@ function AppShell() {
     }
   }, [loadPublic]);
 
-  const handleOpenEnroll = (packageId: PackageId = 'full', sessionNo: number | null = null) => {
+  const handleOpenEnroll = (
+    packageId: PackageId = 'full',
+    sessionNo: number | null = null,
+    seriesId = 'siri-persediaan-f4-f5',
+  ) => {
     setEnrollPackageId(packageId);
     setEnrollSessionNo(sessionNo);
+    setEnrollSeriesId(seriesId);
     setEnrollOpen(true);
   };
 
@@ -148,6 +154,7 @@ function AppShell() {
         qrImageUrl={settings.DuitNow_QR_Image_URL}
         initialPackageId={enrollPackageId}
         initialSessionNo={enrollSessionNo}
+        seriesId={enrollSeriesId}
         prefillEmail={user?.email || ''}
         prefillName={user?.name || ''}
       />

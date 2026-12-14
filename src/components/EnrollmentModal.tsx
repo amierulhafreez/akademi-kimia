@@ -11,7 +11,14 @@ import {
   X,
 } from 'lucide-react';
 import type { FormLevel, PackageId, PublicSession, StudentRecord } from '../types';
-import { PACKAGE_OPTIONS, calculatePriceRM, formatRM, getFullSeriesPricing } from '../data/curriculum';
+import {
+  BASE_CLASS_PRICE_RM,
+  PACKAGE_OPTIONS,
+  SERIES_CATALOG,
+  calculatePriceRM,
+  formatRM,
+  getFullSeriesPricing,
+} from '../data/curriculum';
 import { registerStudent, uploadReceiptFile } from '../lib/api';
 import { DuitNowQrCard } from './DuitNowQrCard';
 import { useToast } from './Toast';
@@ -23,6 +30,7 @@ interface EnrollmentModalProps {
   qrImageUrl?: string;
   initialPackageId?: PackageId;
   initialSessionNo?: number | null;
+  seriesId?: string;
   prefillEmail?: string;
   prefillName?: string;
 }
@@ -43,10 +51,17 @@ export function EnrollmentModal({
   qrImageUrl,
   initialPackageId = 'full',
   initialSessionNo = null,
+  seriesId = 'siri-persediaan-f4-f5',
   prefillEmail = '',
   prefillName = '',
 }: EnrollmentModalProps) {
   const { showToast } = useToast();
+
+  const currentSeries = useMemo(
+    () => SERIES_CATALOG.find((s) => s.id === seriesId) || SERIES_CATALOG[0],
+    [seriesId],
+  );
+  const isSiriKhas = currentSeries.id === 'siri-khas-ujian';
 
   const [packageId, setPackageId] = useState<PackageId>(initialPackageId);
   const [customSessions, setCustomSessions] = useState<number[]>([1, 5]);
@@ -76,16 +91,17 @@ export function EnrollmentModal({
   );
 
   const selectedSessions = useMemo(() => {
+    if (isSiriKhas) return [1];
     if (packageId === 'custom') return customSessions;
     return activePackage.defaultSessions;
-  }, [packageId, customSessions, activePackage]);
+  }, [isSiriKhas, packageId, customSessions, activePackage]);
 
-  const seriesSessionCount = sessions.length || 6;
+  const seriesSessionCount = isSiriKhas ? 1 : sessions.length || 6;
 
-  const totalPriceRM = useMemo(
-    () => calculatePriceRM(packageId, selectedSessions, seriesSessionCount),
-    [packageId, selectedSessions, seriesSessionCount],
-  );
+  const totalPriceRM = useMemo(() => {
+    if (isSiriKhas) return BASE_CLASS_PRICE_RM;
+    return calculatePriceRM(packageId, selectedSessions, seriesSessionCount);
+  }, [isSiriKhas, packageId, selectedSessions, seriesSessionCount]);
 
   const isFullCustomSelected =
     packageId === 'custom' &&
@@ -146,8 +162,9 @@ export function EnrollmentModal({
         studentGmail: studentGmail.trim().toLowerCase(),
       });
 
-      const packageLabel =
-        packageId === 'custom'
+      const packageLabel = isSiriKhas
+        ? 'Siri Khas (1 Sesi Khas)'
+        : packageId === 'custom'
           ? `Sesi Pilihan (${selectedSessions.length} Sesi)`
           : activePackage.name;
 
@@ -266,100 +283,125 @@ export function EnrollmentModal({
             <div>
               <span className="inline-flex items-center gap-1.5 rounded-full bg-blue-50 px-3 py-1 text-xs font-bold text-[#2563EB]">
                 <Sparkles className="h-3.5 w-3.5" />
-                SIRI 01 • Siri Persediaan Tingkatan 4 &amp; Ulangkaji Tingkatan 5
+                {currentSeries.code} • {currentSeries.title}
               </span>
               <h2 className="mt-2 text-2xl font-extrabold text-[#0F172A]">
                 Daftar &amp; Muat Naik Resit DuitNow
               </h2>
               <p className="mt-1 text-sm text-slate-600">
-                Kadar asas ialah <strong>RM15.00 / kelas</strong>. Pilih pakej siri, lengkapkan
-                maklumat pelajar dan lampirkan resit bayaran.
+                {isSiriKhas
+                  ? 'Pendaftaran untuk 1 Sesi Khas (RM15.00). Lengkapkan maklumat pelajar dan lampirkan resit bayaran.'
+                  : 'Kadar asas ialah RM15.00 / kelas. Pilih pakej siri, lengkapkan maklumat pelajar dan lampirkan resit bayaran.'}
               </p>
             </div>
 
-            {/* 1. Package Selector */}
+            {/* 1. Package Selector (Series-aware) */}
             <div>
               <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500">
-                1. Pilih Pakej Bengkel
+                {isSiriKhas ? '1. Sesi Khas Dipilih (1 Sesi)' : '1. Pilih Pakej Bengkel'}
               </label>
-              <div className="grid gap-2.5 sm:grid-cols-2">
-                {PACKAGE_OPTIONS.map((pkg) => {
-                  const active = packageId === pkg.id;
-                  const priceLabel =
-                    pkg.priceRM !== null ? formatRM(pkg.priceRM) : 'RM15 / kelas';
-                  return (
-                    <button
-                      key={pkg.id}
-                      type="button"
-                      onClick={() => setPackageId(pkg.id)}
-                      className={`flex items-start justify-between gap-2 rounded-2xl border p-3.5 text-left transition ${
-                        active
-                          ? 'border-[#2563EB] bg-blue-50/75 ring-2 ring-[#2563EB]/20'
-                          : 'border-slate-200 bg-white/80 hover:border-slate-300'
-                      }`}
-                    >
-                      <div className="min-w-0">
-                        <p className="text-sm font-bold text-[#0F172A]">{pkg.name}</p>
-                        <p className="mt-0.5 text-xs text-slate-500">{pkg.subtitle}</p>
-                      </div>
-                      <div className="flex shrink-0 flex-col items-end gap-0.5">
-                        {pkg.originalPriceRM && (
-                          <span className="font-mono text-[10px] text-slate-400 line-through">
-                            RM{pkg.originalPriceRM}
-                          </span>
-                        )}
-                        <span className="rounded-lg bg-[#0F172A] px-2.5 py-1 font-mono text-xs font-bold text-[#F59E0B]">
-                          {priceLabel}
-                        </span>
-                      </div>
-                    </button>
-                  );
-                })}
-              </div>
 
-              {packageId === 'custom' && (
-                <div className="mt-3 rounded-2xl border border-blue-200 bg-blue-50/50 p-3.5">
-                  <div className="mb-2 flex items-center justify-between gap-2">
-                    <p className="text-xs font-bold text-[#0F172A]">
-                      Tandakan Sesi Pilihan Anda (RM15 setiap sesi):
-                    </p>
-                    <span className="font-mono text-xs font-bold text-[#2563EB]">
-                      {isFullCustomSelected
-                        ? `${customSessions.length} sesi (Diskaun 15%!) = ${formatRM(fullPricing.discountedRM)}`
-                        : `${customSessions.length} sesi = RM${customSessions.length * 15}`}
+              {isSiriKhas ? (
+                <div className="flex items-start justify-between gap-3 rounded-2xl border border-[#2563EB] bg-blue-50/75 p-4 ring-2 ring-[#2563EB]/20">
+                  <div>
+                    <span className="inline-block rounded-md bg-[#0F172A] px-2 py-0.5 font-mono text-[10px] font-bold text-[#F59E0B]">
+                      SESI KHAS • 1 JAM 30 MINIT
                     </span>
+                    <p className="mt-1.5 text-sm font-extrabold text-[#0F172A]">
+                      {sessions[0]?.Topic_Title ||
+                        'Konsep Jirim, Lengkung Pemanasan/Penyejukan & Model Atom'}
+                    </p>
+                    <p className="mt-0.5 text-xs text-slate-600">
+                      {sessions[0]?.Date || '14 Dis 2026'} •{' '}
+                      {sessions[0]?.Time_Slot || '8:30 PM – 10:00 PM'}
+                    </p>
                   </div>
-                  <div className="grid gap-1.5 sm:grid-cols-2">
-                    {sessions.map((s) => {
-                      const checked = customSessions.includes(s.Session_No);
+                  <span className="shrink-0 rounded-lg bg-[#0F172A] px-3 py-1.5 font-mono text-sm font-extrabold text-[#F59E0B]">
+                    RM{BASE_CLASS_PRICE_RM.toFixed(2)}
+                  </span>
+                </div>
+              ) : (
+                <>
+                  <div className="grid gap-2.5 sm:grid-cols-2">
+                    {PACKAGE_OPTIONS.map((pkg) => {
+                      const active = packageId === pkg.id;
+                      const priceLabel =
+                        pkg.priceRM !== null ? formatRM(pkg.priceRM) : 'RM15 / kelas';
                       return (
                         <button
-                          key={s.Session_No}
+                          key={pkg.id}
                           type="button"
-                          onClick={() => toggleCustomSession(s.Session_No)}
-                          className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-xs transition ${
-                            checked
-                              ? 'border-[#2563EB] bg-white font-semibold text-[#0F172A]'
-                              : 'border-slate-200/70 bg-white/50 text-slate-600'
+                          onClick={() => setPackageId(pkg.id)}
+                          className={`flex items-start justify-between gap-2 rounded-2xl border p-3.5 text-left transition ${
+                            active
+                              ? 'border-[#2563EB] bg-blue-50/75 ring-2 ring-[#2563EB]/20'
+                              : 'border-slate-200 bg-white/80 hover:border-slate-300'
                           }`}
                         >
-                          <span
-                            className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
-                              checked
-                                ? 'border-[#2563EB] bg-[#2563EB] text-white'
-                                : 'border-slate-300 bg-white'
-                            }`}
-                          >
-                            {checked && <Check className="h-3 w-3" />}
-                          </span>
-                          <span className="truncate">
-                            <strong>Sesi {s.Session_No}:</strong> {s.Topic_Title}
-                          </span>
+                          <div className="min-w-0">
+                            <p className="text-sm font-bold text-[#0F172A]">{pkg.name}</p>
+                            <p className="mt-0.5 text-xs text-slate-500">{pkg.subtitle}</p>
+                          </div>
+                          <div className="flex shrink-0 flex-col items-end gap-0.5">
+                            {pkg.originalPriceRM && (
+                              <span className="font-mono text-[10px] text-slate-400 line-through">
+                                RM{pkg.originalPriceRM}
+                              </span>
+                            )}
+                            <span className="rounded-lg bg-[#0F172A] px-2.5 py-1 font-mono text-xs font-bold text-[#F59E0B]">
+                              {priceLabel}
+                            </span>
+                          </div>
                         </button>
                       );
                     })}
                   </div>
-                </div>
+
+                  {packageId === 'custom' && (
+                    <div className="mt-3 rounded-2xl border border-blue-200 bg-blue-50/50 p-3.5">
+                      <div className="mb-2 flex items-center justify-between gap-2">
+                        <p className="text-xs font-bold text-[#0F172A]">
+                          Tandakan Sesi Pilihan Anda (RM15 setiap sesi):
+                        </p>
+                        <span className="font-mono text-xs font-bold text-[#2563EB]">
+                          {isFullCustomSelected
+                            ? `${customSessions.length} sesi (Diskaun 15%!) = ${formatRM(fullPricing.discountedRM)}`
+                            : `${customSessions.length} sesi = RM${customSessions.length * 15}`}
+                        </span>
+                      </div>
+                      <div className="grid gap-1.5 sm:grid-cols-2">
+                        {sessions.map((s) => {
+                          const checked = customSessions.includes(s.Session_No);
+                          return (
+                            <button
+                              key={s.Session_No}
+                              type="button"
+                              onClick={() => toggleCustomSession(s.Session_No)}
+                              className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-xs transition ${
+                                checked
+                                  ? 'border-[#2563EB] bg-white font-semibold text-[#0F172A]'
+                                  : 'border-slate-200/70 bg-white/50 text-slate-600'
+                              }`}
+                            >
+                              <span
+                                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                                  checked
+                                    ? 'border-[#2563EB] bg-[#2563EB] text-white'
+                                    : 'border-slate-300 bg-white'
+                                }`}
+                              >
+                                {checked && <Check className="h-3 w-3" />}
+                              </span>
+                              <span className="truncate">
+                                <strong>Sesi {s.Session_No}:</strong> {s.Topic_Title}
+                              </span>
+                            </button>
+                          );
+                        })}
+                      </div>
+                    </div>
+                  )}
+                </>
               )}
             </div>
 
