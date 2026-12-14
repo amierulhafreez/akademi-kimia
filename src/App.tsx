@@ -161,8 +161,22 @@ function AppShell() {
         initialPackageId={enrollPackageId}
         initialSessionNo={enrollSessionNo}
         seriesId={enrollSeriesId}
-        prefillEmail={user?.email || ''}
-        prefillName={user?.name || ''}
+        prefillEmail={
+          user?.email &&
+          !['amierulhafreez@gmail.com', 'cikguhafreez@gmail.com'].includes(
+            user.email.toLowerCase(),
+          )
+            ? user.email
+            : ''
+        }
+        prefillName={
+          user?.email &&
+          !['amierulhafreez@gmail.com', 'cikguhafreez@gmail.com'].includes(
+            user.email.toLowerCase(),
+          )
+            ? user.name || ''
+            : ''
+        }
       />
     </div>
   );

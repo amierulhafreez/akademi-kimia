@@ -97,8 +97,8 @@ export function EnrollmentModal({
           : currentSeries.sessionNos,
       );
     }
-    if (prefillEmail) setStudentGmail(prefillEmail);
-    if (prefillName) setFullName(prefillName);
+    setStudentGmail(prefillEmail || '');
+    setFullName(prefillName || '');
   }, [open, initialPackageId, initialSessionNo, prefillEmail, prefillName, currentSeries]);
 
   const seriesSessionCount = seriesSessions.length || currentSeries.sessionCount;
@@ -470,7 +470,7 @@ export function EnrollmentModal({
                     type="text"
                     value={fullName}
                     onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Contoh: Muhammad Amirul Hakim bin Roslan"
+                    placeholder="Contoh: Ahmad Danial bin Hakim"
                     className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm"
                   />
                 </div>
@@ -512,7 +512,7 @@ export function EnrollmentModal({
                     type="email"
                     value={studentGmail}
                     onChange={(e) => setStudentGmail(e.target.value)}
-                    placeholder="pelajar@gmail.com"
+                    placeholder="Contoh: pelajar.kimia@gmail.com"
                     className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm"
                   />
                 </div>
