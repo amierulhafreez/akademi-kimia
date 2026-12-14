@@ -196,20 +196,6 @@ export async function generateCertificatePdf(
   doc.text(`ID Pelajar: ${student.Student_ID}`, 24, 164.5);
   doc.text(`Tarikh Dikeluarkan: ${issueDate}`, 24, 171);
 
-  // Official Stamp Circle (Center)
-  doc.setDrawColor(245, 158, 11);
-  doc.setLineWidth(0.9);
-  doc.circle(width / 2, 162, 14);
-  doc.setDrawColor(15, 23, 42);
-  doc.setLineWidth(0.35);
-  doc.circle(width / 2, 162, 11.5);
-  doc.setTextColor(15, 23, 42);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7.2);
-  doc.text('DISAHKAN', width / 2, 160.5, { align: 'center' });
-  doc.setTextColor(220, 38, 38);
-  doc.text('AKADEMI KIMIA', width / 2, 165, { align: 'center' });
-
   // Cikgu Hafreez Signature Block (Right)
   const sigX = width - 66;
   if (signatureDataUrl) {
