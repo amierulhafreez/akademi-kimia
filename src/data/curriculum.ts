@@ -163,21 +163,6 @@ export const PACKAGE_OPTIONS: PackageOption[] = [
 
 export const SERIES_CATALOG: SeriesDefinition[] = [
   {
-    id: 'siri-persediaan-f4-f5',
-    code: 'SIRI 01',
-    title: 'Siri Persediaan Tingkatan 4 & Ulangkaji Tingkatan 5',
-    shortTitle: 'Persediaan T4 & Ulangkaji T5',
-    subtitle:
-      '6 sesi berstruktur (1 jam 30 minit/sesi) merangkumi Bab 2 Jirim & Struktur Atom serta Bab 3 Konsep Mol & Stoikiometri.',
-    targetAudience: 'Pelajar Tingkatan 3 Naik Tingkatan 4 & Ulang Kaji Tingkatan 4/5',
-    basePricePerClassRM: BASE_CLASS_PRICE_RM,
-    status: 'open',
-    sessionCount: 6,
-    sessionNos: [1, 2, 3, 4, 5, 6],
-    timeSlot: '8:30 PM – 10:00 PM',
-    certificateSubtitle: 'Bengkel Intensif Kimia KSSM (Bab 2 & Bab 3)',
-  },
-  {
     id: 'siri-khas-ujian',
     code: 'SIRI KHAS',
     title: 'Siri Khas: Sesi Khas & Ujian Lengkap Sistem',
@@ -191,6 +176,21 @@ export const SERIES_CATALOG: SeriesDefinition[] = [
     sessionNos: [99],
     timeSlot: '8:30 PM – 10:00 PM',
     certificateSubtitle: 'Sesi Pecutan Kimia KSSM Bersama Cikgu Hafreez',
+  },
+  {
+    id: 'siri-persediaan-f4-f5',
+    code: 'SIRI 01',
+    title: 'Siri Persediaan Tingkatan 4 & Ulangkaji Tingkatan 5',
+    shortTitle: 'Persediaan T4 & Ulangkaji T5',
+    subtitle:
+      '6 sesi berstruktur (1 jam 30 minit/sesi) merangkumi Bab 2 Jirim & Struktur Atom serta Bab 3 Konsep Mol & Stoikiometri.',
+    targetAudience: 'Pelajar Tingkatan 3 Naik Tingkatan 4 & Ulang Kaji Tingkatan 4/5',
+    basePricePerClassRM: BASE_CLASS_PRICE_RM,
+    status: 'open',
+    sessionCount: 6,
+    sessionNos: [1, 2, 3, 4, 5, 6],
+    timeSlot: '8:30 PM – 10:00 PM',
+    certificateSubtitle: 'Bengkel Intensif Kimia KSSM (Bab 2 & Bab 3)',
   },
   {
     id: 'siri-jadual-berkala-ikatan',
@@ -281,52 +281,6 @@ export const SERIES_CATALOG: SeriesDefinition[] = [
         code: 'SESI 06',
         chapter: 'Bab 7.3–7.4',
         title: 'Faktor Mempengaruhi Kadar & Teori Perlanggaran Berkesan',
-      },
-    ],
-  },
-  {
-    id: 'siri-fokus-spm-f5',
-    code: 'SIRI 04',
-    title: 'Siri Fokus SPM Tingkatan 5',
-    shortTitle: 'Fokus SPM Tingkatan 5',
-    subtitle: 'Redoks, Sebatian Karbon & Termokimia (Kertas 1 & 2 SPM)',
-    targetAudience: 'Calon SPM Tingkatan 5',
-    basePricePerClassRM: BASE_CLASS_PRICE_RM,
-    status: 'coming_soon',
-    sessionCount: 8,
-    sessionNos: [301, 302, 303, 304, 305, 306, 307, 308],
-    timeSlot: '8:30 PM – 10:00 PM',
-    certificateSubtitle: 'Bengkel Fokus SPM Kimia Tingkatan 5',
-    previewTopics: [
-      {
-        code: 'SESI 01',
-        chapter: 'Bab 1.1',
-        title: 'Pengoksidaan & Penurunan (Nombor Pengoksidaan & Setengah Persamaan)',
-      },
-      {
-        code: 'SESI 02',
-        chapter: 'Bab 1.2–1.4',
-        title: 'Keupayaan Elektrod Piawai (E°), Sel Kimia & Sel Elektrolisis',
-      },
-      {
-        code: 'SESI 03',
-        chapter: 'Bab 2.1–2.2',
-        title: 'Siri Homolog Alkana, Alkena, Alkuna, Alkohol & Asid Karboksilik',
-      },
-      {
-        code: 'SESI 04',
-        chapter: 'Bab 2.3–2.4',
-        title: 'Tindak Balas Kimia Sebatian Karbon & Isomerisme',
-      },
-      {
-        code: 'SESI 05',
-        chapter: 'Bab 3.1–3.2',
-        title: 'Tindak Balas Eksotermik/Endotermik & Haba Pemendakan/Penyesaran',
-      },
-      {
-        code: 'SESI 06',
-        chapter: 'Bab 3.2–3.3',
-        title: 'Pengiraan Haba Peneutralan, Haba Pembakaran & Soalan KBAT SPM',
       },
     ],
   },

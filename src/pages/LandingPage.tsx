@@ -57,9 +57,13 @@ export function LandingPage({
     [selectedSeriesId],
   );
 
+  const openSeries = useMemo(
+    () => SERIES_CATALOG.find((s) => s.id === 'siri-persediaan-f4-f5') || SERIES_CATALOG[0],
+    [],
+  );
   const siri1Sessions = useMemo(
-    () => sessions.filter((s) => SERIES_CATALOG[0].sessionNos.includes(s.Session_No)),
-    [sessions],
+    () => sessions.filter((s) => openSeries.sessionNos.includes(s.Session_No)),
+    [sessions, openSeries],
   );
   const activeSeriesSessions = useMemo(
     () => sessions.filter((s) => activeSeries.sessionNos.includes(s.Session_No)),
@@ -67,7 +71,6 @@ export function LandingPage({
   );
   const singleActiveSession = activeSeriesSessions[0];
 
-  const openSeries = SERIES_CATALOG[0];
   const openSeriesCount = siri1Sessions.length || openSeries.sessionCount;
   const activeSeriesCount = activeSeriesSessions.length || activeSeries.sessionCount;
   const openSeriesPricing = useMemo(
@@ -426,7 +429,7 @@ export function LandingPage({
         </div>
 
         {/* Series Selector Navigation Cards */}
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
+        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
           {SERIES_CATALOG.map((series) => {
             const selected = series.id === activeSeries.id;
             const isOpen = series.status === 'open';
