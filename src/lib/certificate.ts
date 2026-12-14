@@ -199,24 +199,24 @@ export async function generateCertificatePdf(
   // Cikgu Hafreez Signature Block (Right)
   const sigX = width - 66;
   if (signatureDataUrl) {
-    // 1024x576 aspect ratio -> 44mm wide x 24.75mm tall
-    doc.addImage(signatureDataUrl, 'PNG', sigX - 22, 136.5, 44, 24.75);
+    // Cropped 437x405 aspect ratio -> 36.7mm wide x 34mm tall (bold & prominent)
+    doc.addImage(signatureDataUrl, 'PNG', sigX - 18.35, 129, 36.7, 34);
   }
 
   doc.setDrawColor(15, 23, 42);
   doc.setLineWidth(0.5);
-  doc.line(sigX - 35, 160.5, sigX + 35, 160.5);
+  doc.line(sigX - 36, 162.5, sigX + 36, 162.5);
 
   doc.setTextColor(15, 23, 42);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
-  doc.text('CIKGU HAFREEZ', sigX, 166.5, { align: 'center' });
+  doc.text('CIKGU HAFREEZ', sigX, 168.5, { align: 'center' });
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8.5);
   doc.setTextColor(71, 85, 105);
-  doc.text('Guru Kimia MRSM Bagan Datuk', sigX, 171.5, { align: 'center' });
-  doc.text('Pengasas Akademi Kimia', sigX, 176, { align: 'center' });
+  doc.text('Guru Kimia MRSM Bagan Datuk', sigX, 173, { align: 'center' });
+  doc.text('Pengasas Akademi Kimia', sigX, 177, { align: 'center' });
 
   // Footer
   doc.setTextColor(226, 232, 240);
