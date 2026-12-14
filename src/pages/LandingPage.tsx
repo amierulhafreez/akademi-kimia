@@ -19,6 +19,7 @@ import {
   Tag,
   Users,
   Video,
+  X,
 } from 'lucide-react';
 import type { PackageId, PublicSession, SeriesDefinition } from '../types';
 import {
@@ -52,6 +53,7 @@ export function LandingPage({
   onOpenLogin,
 }: LandingPageProps) {
   const [selectedSeriesId, setSelectedSeriesId] = useState<string>(seriesCatalog[0]?.id || SERIES_CATALOG[0].id);
+  const [seriesModalOpen, setSeriesModalOpen] = useState(false);
   const [chapterFilter, setChapterFilter] = useState<'all' | 'bab2' | 'bab3'>('all');
 
   const activeSeries = useMemo(
@@ -455,7 +457,11 @@ export function LandingPage({
               <button
                 key={series.id}
                 type="button"
-                onClick={() => setSelectedSeriesId(series.id)}
+                onClick={() => {
+                  setSelectedSeriesId(series.id);
+                  setChapterFilter('all');
+                  setSeriesModalOpen(true);
+                }}
                 className={`flex h-full flex-col justify-between rounded-3xl border p-4 text-left transition ${
                   selected
                     ? 'border-[#0F172A] bg-[#0F172A] text-white shadow-xl'
@@ -515,15 +521,38 @@ export function LandingPage({
                     </span>
                   )}
                 </div>
+                <p
+                  className={`mt-2 text-[11px] font-bold ${
+                    selected ? 'text-blue-300' : 'text-[#2563EB]'
+                  }`}
+                >
+                  Klik untuk lihat kerangka sesi &amp; pelan pembayaran →
+                </p>
               </button>
             );
           })}
         </div>
 
-        {/* Active Selected Series Container */}
-        <div className="glass-card space-y-6 p-5 sm:p-8">
-          {/* Series Header */}
-          <div className="flex flex-col gap-4 border-b border-slate-200/80 pb-5 lg:flex-row lg:items-center lg:justify-between">
+        {/* Pop-up Modal: Kerangka Sesi Berstruktur & Pilihan Pelan Bayaran */}
+        {seriesModalOpen && (
+          <div
+            className="fixed inset-0 z-50 flex items-start justify-center overflow-y-auto bg-slate-900/55 p-3 py-6 backdrop-blur-md sm:p-6"
+            onClick={(e) => {
+              if (e.target === e.currentTarget) setSeriesModalOpen(false);
+            }}
+          >
+            <div className="glass-card relative my-auto w-full max-w-6xl space-y-6 p-5 shadow-2xl sm:p-8">
+              <button
+                type="button"
+                onClick={() => setSeriesModalOpen(false)}
+                aria-label="Tutup paparan siri"
+                className="absolute right-4 top-4 z-10 rounded-full border border-slate-200 bg-white/90 p-2 text-slate-600 shadow-xs transition hover:bg-slate-100 hover:text-[#0F172A]"
+              >
+                <X className="h-4 w-4" />
+              </button>
+
+              {/* Series Header */}
+              <div className="flex flex-col gap-4 border-b border-slate-200/80 pb-5 pr-10 lg:flex-row lg:items-center lg:justify-between">
             <div>
               <div className="flex flex-wrap items-center gap-2">
                 <span className="rounded-lg bg-[#0F172A] px-2.5 py-1 font-mono text-xs font-bold text-[#F59E0B]">
@@ -649,7 +678,7 @@ export function LandingPage({
                 <div className="mt-5 flex flex-col gap-2.5">
                   <button
                     type="button"
-                    onClick={() => onOpenEnroll('custom', 99, 'siri-khas-ujian')}
+                    onClick={() => { setSeriesModalOpen(false); onOpenEnroll('custom', singleActiveSession?.Session_No || activeSeries.sessionNos[0], activeSeries.id); }}
                     className="w-full rounded-xl bg-[#2563EB] py-3 text-sm font-extrabold text-white shadow-lg shadow-blue-600/30 transition hover:bg-blue-500"
                   >
                     Daftar Sesi Khas &amp; Bayar DuitNow
@@ -665,8 +694,149 @@ export function LandingPage({
             </div>
           ) : activeSeries.status === 'open' ? (
             <>
-              {/* Bayaran Masuk Dalam Siri Ini */}
-              <div className="space-y-3">
+              {/* 1. Kerangka Sesi Berstruktur (ATAS) */}
+              <div className="space-y-4">
+                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                  <div>
+                    <h4 className="text-base font-extrabold text-[#0F172A] sm:text-lg">
+                      Kerangka {activeSeriesCount} Sesi Berstruktur ({activeSeries.code})
+                    </h4>
+                    <p className="text-xs text-slate-600">
+                      Setiap sesi dirancang teliti untuk tempoh <strong>1 jam 30 minit</strong>{' '}
+                      (90 minit) dengan pembahagian konsep, pengiraan &amp; latih tubi.
+                    </p>
+                  </div>
+
+                  {activeSeries.id === 'siri-persediaan-f4-f5' && (
+                    <div className="glass-pill inline-flex self-start rounded-2xl p-1">
+                      {[
+                        { id: 'all', label: `Semua (${activeSeriesCount} Sesi)` },
+                        { id: 'bab2', label: 'Bab 2 (Sesi 1–2)' },
+                        { id: 'bab3', label: 'Bab 3 (Sesi 3–6)' },
+                      ].map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() =>
+                            setChapterFilter(tab.id as 'all' | 'bab2' | 'bab3')
+                          }
+                          className={`whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                            chapterFilter === tab.id
+                              ? 'bg-[#0F172A] text-white shadow-sm'
+                              : 'text-slate-600 hover:text-[#0F172A]'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
+                </div>
+
+                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
+                  {filteredSessions.map((session, idx) => {
+                    const isBab2 = session.Chapter.startsWith('Bab 2');
+                    const blueprint = SIRI_1_LESSON_BLUEPRINTS[session.Session_No];
+                    return (
+                      <motion.div
+                        key={session.Session_No}
+                        initial={{ opacity: 0, y: 10 }}
+                        whileInView={{ opacity: 1, y: 0 }}
+                        viewport={{ once: true }}
+                        transition={{ duration: 0.25, delay: idx * 0.03 }}
+                        className="flex h-full flex-col justify-between rounded-2xl border border-slate-200/90 bg-white/90 p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
+                      >
+                        <div>
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <div className="flex items-center gap-2">
+                              <span className="rounded-lg bg-[#0F172A] px-2.5 py-0.5 font-mono text-xs font-extrabold text-white">
+                                SESI {String(session.Session_No).padStart(2, '0')}
+                              </span>
+                              <span
+                                className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                                  isBab2
+                                    ? 'bg-amber-100 text-amber-800'
+                                    : 'bg-blue-100 text-[#2563EB]'
+                                }`}
+                              >
+                                {session.Chapter}
+                              </span>
+                            </div>
+
+                            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-600">
+                              <Clock className="h-3 w-3 text-[#2563EB]" />
+                              {blueprint?.duration || '1 Jam 30 Minit'}
+                            </span>
+                          </div>
+
+                          {session.Is_Live_Open && (
+                            <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-red-50 px-2.5 py-0.5 text-[11px] font-extrabold text-[#DC2626]">
+                              <span className="live-dot h-1.5 w-1.5 rounded-full bg-[#DC2626]" />
+                              SEDANG LIVE
+                            </div>
+                          )}
+
+                          <h5 className="mt-3 text-base font-extrabold leading-snug text-[#0F172A]">
+                            {session.Topic_Title}
+                          </h5>
+
+                          {blueprint && (
+                            <ul className="mt-3 space-y-1.5 rounded-xl bg-slate-50/90 p-3">
+                              {blueprint.segments.map((seg, segIdx) => (
+                                <li
+                                  key={segIdx}
+                                  className="flex items-start gap-2 text-xs text-slate-600"
+                                >
+                                  <span className="mt-0.5 shrink-0 rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#2563EB] shadow-2xs">
+                                    {seg.minutes}
+                                  </span>
+                                  <span className="leading-snug">{seg.focus}</span>
+                                </li>
+                              ))}
+                            </ul>
+                          )}
+                        </div>
+
+                        <div className="mt-4 space-y-2.5 border-t border-slate-200/70 pt-3">
+                          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
+                            <span className="flex items-center gap-1.5">
+                              <Calendar className="h-3.5 w-3.5 text-slate-400" />
+                              {session.Date} • {session.Time_Slot.split('–')[0].trim()}
+                            </span>
+                            <span className="font-mono font-extrabold text-[#0F172A]">
+                              RM{BASE_CLASS_PRICE_RM.toFixed(2)}
+                            </span>
+                          </div>
+
+                          <div className="flex items-center justify-between gap-2">
+                            <a
+                              href={
+                                session.NotaKimia_URL || 'https://notakimia.cikguhafreez.my'
+                              }
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-[#2563EB]"
+                            >
+                              <BookOpen className="h-3.5 w-3.5" />
+                              Nota Rujukan
+                            </a>
+                            <button
+                              type="button"
+                              onClick={() => { setSeriesModalOpen(false); onOpenEnroll('custom', session.Session_No, activeSeries.id); }}
+                              className="rounded-xl bg-[#0F172A] px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#2563EB]"
+                            >
+                              Daftar Sesi Ini
+                            </button>
+                          </div>
+                        </div>
+                      </motion.div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* 2. Pilihan Pelan Bayaran Masuk (BAWAH) */}
+              <div className="space-y-3 border-t border-slate-200/80 pt-6">
                 <div>
                   <h4 className="text-base font-extrabold text-[#0F172A] sm:text-lg">
                     Pilihan Bayaran Masuk ({activeSeries.code})
@@ -809,7 +979,7 @@ export function LandingPage({
 
                         <button
                           type="button"
-                          onClick={() => onOpenEnroll(pkg.id, null, activeSeries.id)}
+                          onClick={() => { setSeriesModalOpen(false); onOpenEnroll(pkg.id, null, activeSeries.id); }}
                           className={`mt-5 w-full rounded-xl py-2.5 text-xs font-extrabold transition sm:text-sm ${
                             isPopular
                               ? 'bg-[#2563EB] text-white shadow-lg shadow-blue-600/30 hover:bg-blue-500'
@@ -824,148 +994,6 @@ export function LandingPage({
                 </div>
               </div>
 
-              {/* 6 Structured 90-Minute Sessions Grid Inside Siri 01 */}
-              <div className="space-y-4 border-t border-slate-200/80 pt-6">
-                <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
-                  <div>
-                    <h4 className="text-base font-extrabold text-[#0F172A] sm:text-lg">
-                      Kerangka {activeSeriesCount} Sesi Berstruktur ({activeSeries.code})
-                    </h4>
-                    <p className="text-xs text-slate-600">
-                      Setiap sesi dirancang teliti untuk tempoh <strong>1 jam 30 minit</strong>{' '}
-                      (90 minit) dengan pembahagian konsep, pengiraan &amp; latih tubi.
-                    </p>
-                  </div>
-
-                  {activeSeries.id === 'siri-persediaan-f4-f5' && (
-                    <div className="glass-pill inline-flex self-start rounded-2xl p-1">
-                      {[
-                        { id: 'all', label: `Semua (${activeSeriesCount} Sesi)` },
-                        { id: 'bab2', label: 'Bab 2 (Sesi 1–2)' },
-                        { id: 'bab3', label: 'Bab 3 (Sesi 3–6)' },
-                      ].map((tab) => (
-                        <button
-                          key={tab.id}
-                          type="button"
-                          onClick={() =>
-                            setChapterFilter(tab.id as 'all' | 'bab2' | 'bab3')
-                          }
-                          className={`whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-bold transition ${
-                            chapterFilter === tab.id
-                              ? 'bg-[#0F172A] text-white shadow-sm'
-                              : 'text-slate-600 hover:text-[#0F172A]'
-                          }`}
-                        >
-                          {tab.label}
-                        </button>
-                      ))}
-                    </div>
-                  )}
-                </div>
-
-                <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">
-                  {filteredSessions.map((session, idx) => {
-                    const isBab2 = session.Chapter.startsWith('Bab 2');
-                    const blueprint = SIRI_1_LESSON_BLUEPRINTS[session.Session_No];
-                    return (
-                      <motion.div
-                        key={session.Session_No}
-                        initial={{ opacity: 0, y: 10 }}
-                        whileInView={{ opacity: 1, y: 0 }}
-                        viewport={{ once: true }}
-                        transition={{ duration: 0.25, delay: idx * 0.03 }}
-                        className="flex h-full flex-col justify-between rounded-2xl border border-slate-200/90 bg-white/90 p-5 shadow-sm transition hover:-translate-y-0.5 hover:shadow-md"
-                      >
-                        <div>
-                          <div className="flex flex-wrap items-center justify-between gap-2">
-                            <div className="flex items-center gap-2">
-                              <span className="rounded-lg bg-[#0F172A] px-2.5 py-0.5 font-mono text-xs font-extrabold text-white">
-                                SESI {String(session.Session_No).padStart(2, '0')}
-                              </span>
-                              <span
-                                className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
-                                  isBab2
-                                    ? 'bg-amber-100 text-amber-800'
-                                    : 'bg-blue-100 text-[#2563EB]'
-                                }`}
-                              >
-                                {session.Chapter}
-                              </span>
-                            </div>
-
-                            <span className="inline-flex items-center gap-1 rounded-full bg-slate-100 px-2.5 py-0.5 text-[10px] font-bold text-slate-600">
-                              <Clock className="h-3 w-3 text-[#2563EB]" />
-                              {blueprint?.duration || '1 Jam 30 Minit'}
-                            </span>
-                          </div>
-
-                          {session.Is_Live_Open && (
-                            <div className="mt-2 inline-flex items-center gap-1.5 rounded-full bg-red-50 px-2.5 py-0.5 text-[11px] font-extrabold text-[#DC2626]">
-                              <span className="live-dot h-1.5 w-1.5 rounded-full bg-[#DC2626]" />
-                              SEDANG LIVE
-                            </div>
-                          )}
-
-                          <h5 className="mt-3 text-base font-extrabold leading-snug text-[#0F172A]">
-                            {session.Topic_Title}
-                          </h5>
-
-                          {blueprint && (
-                            <ul className="mt-3 space-y-1.5 rounded-xl bg-slate-50/90 p-3">
-                              {blueprint.segments.map((seg, segIdx) => (
-                                <li
-                                  key={segIdx}
-                                  className="flex items-start gap-2 text-xs text-slate-600"
-                                >
-                                  <span className="mt-0.5 shrink-0 rounded bg-white px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#2563EB] shadow-2xs">
-                                    {seg.minutes}
-                                  </span>
-                                  <span className="leading-snug">{seg.focus}</span>
-                                </li>
-                              ))}
-                            </ul>
-                          )}
-                        </div>
-
-                        <div className="mt-4 space-y-2.5 border-t border-slate-200/70 pt-3">
-                          <div className="flex items-center justify-between text-xs font-medium text-slate-500">
-                            <span className="flex items-center gap-1.5">
-                              <Calendar className="h-3.5 w-3.5 text-slate-400" />
-                              {session.Date} • {session.Time_Slot.split('–')[0].trim()}
-                            </span>
-                            <span className="font-mono font-extrabold text-[#0F172A]">
-                              RM{BASE_CLASS_PRICE_RM.toFixed(2)}
-                            </span>
-                          </div>
-
-                          <div className="flex items-center justify-between gap-2">
-                            <a
-                              href={
-                                session.NotaKimia_URL || 'https://notakimia.cikguhafreez.my'
-                              }
-                              target="_blank"
-                              rel="noreferrer"
-                              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-[#2563EB]"
-                            >
-                              <BookOpen className="h-3.5 w-3.5" />
-                              Nota Rujukan
-                            </a>
-                            <button
-                              type="button"
-                              onClick={() =>
-                                onOpenEnroll('custom', session.Session_No, activeSeries.id)
-                              }
-                              className="rounded-xl bg-[#0F172A] px-3.5 py-1.5 text-xs font-bold text-white transition hover:bg-[#2563EB]"
-                            >
-                              Daftar Sesi Ini
-                            </button>
-                          </div>
-                        </div>
-                      </motion.div>
-                    );
-                  })}
-                </div>
-              </div>
             </>
           ) : (
             /* Coming Soon Series Preview */
@@ -1016,7 +1044,9 @@ export function LandingPage({
               )}
             </div>
           )}
-        </div>
+            </div>
+          </div>
+        )}
       </section>
     </main>
   );
