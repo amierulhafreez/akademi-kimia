@@ -134,9 +134,9 @@ export function StudentPortalPage({
     }
   };
 
-  const handleDownloadCertificate = () => {
+  const handleDownloadCertificate = async () => {
     if (!data?.student) return;
-    const serial = generateCertificatePdf(data.student, attendedCount, totalSessions);
+    const serial = await generateCertificatePdf(data.student, attendedCount, totalSessions);
     showToast(`Sijil Penyertaan (${serial}) berjaya dimuat turun!`, 'success');
   };
 
