@@ -215,7 +215,7 @@ export function LandingPage({
                   </p>
                   <p className="text-[11px] font-semibold text-amber-200">
                     Siri Penuh ({openSeriesCount} sesi): {formatRM(openSeriesPricing.discountedRM)}{' '}
-                    <span className="text-emerald-300">(Jimat 15%)</span>
+                    <span className="text-emerald-300">(Jimat 10%)</span>
                   </p>
                 </div>
               </div>
@@ -306,7 +306,7 @@ export function LandingPage({
 
         {/* Right Side Bento Stack */}
         <div className="grid gap-5 lg:col-span-4">
-          {/* Card 1: Kadar Asas, Diskaun 15% & Visitor Counter */}
+          {/* Card 1: Kadar Asas, Diskaun 10% & Visitor Counter */}
           <motion.div
             initial={{ opacity: 0, y: 14 }}
             animate={{ opacity: 1, y: 0 }}
@@ -320,12 +320,12 @@ export function LandingPage({
                   Sijil Digital Automatik
                 </span>
                 <span className="rounded-full bg-emerald-100 px-2.5 py-0.5 font-mono text-xs font-extrabold text-emerald-800">
-                  DISKAUN 15% SIRI PENUH
+                  DISKAUN 10% SIRI PENUH
                 </span>
               </div>
 
               <h2 className="mt-3 text-lg font-extrabold text-[#0F172A]">
-                Fleksibel &amp; Jimat 15% Satu Siri
+                Fleksibel &amp; Jimat 10% Satu Siri
               </h2>
               <p className="mt-1.5 text-xs leading-relaxed text-slate-600 sm:text-sm">
                 Kadar asas hanya <strong>RM15.00</strong> untuk setiap sesi (1 jam 30 minit).
@@ -420,7 +420,7 @@ export function LandingPage({
               Setiap sesi berdurasi <strong className="text-[#0F172A]">1 jam 30 minit</strong>{' '}
               pada kadar asas <strong className="text-[#0F172A]">RM15.00</strong>. Sertai semua
               sesi dalam satu siri untuk menikmati{' '}
-              <strong className="text-emerald-700">diskaun automatik 15%</strong>.
+              <strong className="text-emerald-700">diskaun automatik 10%</strong>.
             </p>
           </div>
         </div>
@@ -489,7 +489,7 @@ export function LandingPage({
                     <span className="font-mono font-bold">
                       {formatRM(pricing.discountedRM)}{' '}
                       <span className={selected ? 'text-emerald-300' : 'text-emerald-700'}>
-                        (-15%)
+                        (-10%)
                       </span>
                     </span>
                   ) : (
@@ -550,7 +550,7 @@ export function LandingPage({
             ) : (
               <div className="shrink-0 rounded-2xl border border-blue-200/80 bg-blue-50/70 px-4 py-3 text-left lg:text-right">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-[#2563EB]">
-                  Semua Sesi Siri (Diskaun 15%)
+                  Semua Sesi Siri (Diskaun 10%)
                 </p>
                 <div className="mt-0.5 flex items-baseline gap-2 lg:justify-end">
                   <span className="font-mono text-sm font-semibold text-slate-400 line-through">
@@ -655,7 +655,7 @@ export function LandingPage({
                     Pilihan Bayaran Masuk ({activeSeries.code})
                   </h4>
                   <p className="text-xs text-slate-600">
-                    Daftar semua {activeSeriesCount} sesi untuk mendapat diskaun automatik 15% (
+                    Daftar semua {activeSeriesCount} sesi untuk mendapat diskaun automatik 10% (
                     <strong>{formatRM(activeSeriesPricing.discountedRM)}</strong> sahaja berbanding
                     RM{activeSeriesPricing.normalRM}), atau pilih sesi tertentu pada kadar asas
                     RM15.00/kelas.
@@ -673,20 +673,6 @@ export function LandingPage({
                     ? PACKAGE_OPTIONS
                     : [
                         {
-                          id: 'full' as PackageId,
-                          name: `Pakej Penuh ${activeSeries.code} (${activeSeriesCount} Sesi)`,
-                          shortName: 'Semua Sesi + Diskaun 15%',
-                          subtitle: `Akses kesemua ${activeSeriesCount} sesi dalam ${activeSeries.code}.`,
-                          priceRM: activeSeriesPricing.discountedRM,
-                          originalPriceRM: activeSeriesPricing.normalRM,
-                          badge: 'Disyorkan • Jimat 15%',
-                          features: [
-                            `Kesemua ${activeSeriesCount} Sesi Live (90 minit/sesi)`,
-                            'Modul PDF, Skema & Rakaman Ulangan',
-                            'Sijil Penyertaan Digital Akademi Kimia',
-                          ],
-                        },
-                        {
                           id: 'custom' as PackageId,
                           name: `Sesi Pilihan (${activeSeries.code})`,
                           shortName: 'Fleksibel / Per Kelas',
@@ -697,7 +683,21 @@ export function LandingPage({
                           features: [
                             `Fleksibel — tanda mana-mana sesi dalam ${activeSeries.code}`,
                             'Kadar asas RM15.00 setiap sesi (90 minit)',
-                            `Diskaun 15% automatik apabila pilih kesemua ${activeSeriesCount} sesi`,
+                            `Diskaun 10% automatik apabila pilih kesemua ${activeSeriesCount} sesi`,
+                          ],
+                        },
+                        {
+                          id: 'full' as PackageId,
+                          name: `Pakej Penuh ${activeSeries.code} (${activeSeriesCount} Sesi)`,
+                          shortName: 'Semua Sesi + Diskaun 10%',
+                          subtitle: `Akses kesemua ${activeSeriesCount} sesi dalam ${activeSeries.code}.`,
+                          priceRM: activeSeriesPricing.discountedRM,
+                          originalPriceRM: activeSeriesPricing.normalRM,
+                          badge: 'Disyorkan • Jimat 10%',
+                          features: [
+                            `Kesemua ${activeSeriesCount} Sesi Live (90 minit/sesi)`,
+                            'Modul PDF, Skema & Rakaman Ulangan',
+                            'Sijil Penyertaan Digital Akademi Kimia',
                           ],
                         },
                       ]
@@ -963,7 +963,7 @@ export function LandingPage({
                     <p className="text-xs text-slate-600">
                       Kadar asas RM{activeSeries.basePricePerClassRM}.00/kelas. Penyertaan
                       penuh semua {activeSeries.sessionCount} sesi layak mendapat{' '}
-                      <strong>diskaun 15% ({formatRM(activeSeriesPricing.discountedRM)})</strong>
+                      <strong>diskaun 10% ({formatRM(activeSeriesPricing.discountedRM)})</strong>
                       .
                     </p>
                   </div>

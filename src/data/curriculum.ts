@@ -1,7 +1,7 @@
 import type { PackageId, SeriesDefinition } from '../types';
 
 export const BASE_CLASS_PRICE_RM = 15;
-export const FULL_SERIES_DISCOUNT_RATE = 0.15;
+export const FULL_SERIES_DISCOUNT_RATE = 0.1;
 
 export interface FullSeriesPricing {
   sessionCount: number;
@@ -88,7 +88,7 @@ export interface PackageOption {
   name: string;
   shortName: string;
   subtitle: string;
-  priceRM: number | null; // null means dynamic RM15/kelas (auto 15% off if full 6 selected)
+  priceRM: number | null; // null means dynamic RM15/kelas (auto 10% off if full 6 selected)
   originalPriceRM?: number;
   discountBadge?: string;
   defaultSessions: number[];
@@ -100,20 +100,17 @@ const siri1Pricing = getFullSeriesPricing(6);
 
 export const PACKAGE_OPTIONS: PackageOption[] = [
   {
-    id: 'full',
-    name: 'Pakej Penuh Siri 01 (6 Sesi)',
-    shortName: 'Pakej Penuh',
-    subtitle: `Diskaun 15% semua sesi (Asal RM${siri1Pricing.normalRM} → RM${siri1Pricing.discountedRM.toFixed(2)})`,
-    priceRM: siri1Pricing.discountedRM,
-    originalPriceRM: siri1Pricing.normalRM,
-    discountBadge: 'JIMAT 15%',
-    defaultSessions: [1, 2, 3, 4, 5, 6],
-    badge: 'Diskaun 15%',
+    id: 'custom',
+    name: 'Sesi Pilihan (RM15.00/kelas)',
+    shortName: 'Sesi Pilihan',
+    subtitle: 'RM15.00 / kelas (Auto diskaun 10% jika pilih semua 6)',
+    priceRM: null,
+    defaultSessions: [1, 3],
     features: [
-      'Semua 6 sesi live Google Meet (9 jam penuh)',
-      `Jimat RM${siri1Pricing.savingsRM.toFixed(2)} berbanding harga asal RM${siri1Pricing.normalRM}`,
-      '6 Modul Latihan PDF, Skema & Rakaman HD',
-      'Layak Sijil Penyertaan Digital (≥ 5/6 sesi)',
+      'Fleksibel — tanda mana-mana Sesi 1–6',
+      'Kadar asas RM15.00 setiap sesi (90 minit)',
+      'Diskaun 10% automatik apabila pilih kesemua 6 sesi',
+      'Modul PDF & Rakaman bagi sesi dipilih',
     ],
   },
   {
@@ -146,17 +143,20 @@ export const PACKAGE_OPTIONS: PackageOption[] = [
     ],
   },
   {
-    id: 'custom',
-    name: 'Sesi Pilihan (RM15.00/kelas)',
-    shortName: 'Sesi Pilihan',
-    subtitle: 'RM15.00 / kelas (Auto diskaun 15% jika pilih semua 6)',
-    priceRM: null,
-    defaultSessions: [1, 3],
+    id: 'full',
+    name: 'Pakej Penuh Siri 01 (6 Sesi)',
+    shortName: 'Pakej Penuh',
+    subtitle: `Diskaun 10% semua sesi (Asal RM${siri1Pricing.normalRM} → RM${siri1Pricing.discountedRM.toFixed(2)})`,
+    priceRM: siri1Pricing.discountedRM,
+    originalPriceRM: siri1Pricing.normalRM,
+    discountBadge: 'JIMAT 10%',
+    defaultSessions: [1, 2, 3, 4, 5, 6],
+    badge: 'Diskaun 10%',
     features: [
-      'Fleksibel — tanda mana-mana Sesi 1–6',
-      'Kadar asas RM15.00 setiap sesi (90 minit)',
-      'Diskaun 15% automatik apabila pilih kesemua 6 sesi',
-      'Modul PDF & Rakaman bagi sesi dipilih',
+      'Semua 6 sesi live Google Meet (9 jam penuh)',
+      `Jimat RM${siri1Pricing.savingsRM.toFixed(2)} berbanding harga asal RM${siri1Pricing.normalRM}`,
+      '6 Modul Latihan PDF, Skema & Rakaman HD',
+      'Layak Sijil Penyertaan Digital (≥ 5/6 sesi)',
     ],
   },
 ];

@@ -107,7 +107,7 @@ export const INITIAL_STUDENTS = [
     School_Name: 'MRSM Bagan Datuk',
     Student_Gmail: 'aiman.hakim@gmail.com',
     Parent_WhatsApp: '019-4821930',
-    Selected_Package: 'Pakej Penuh Siri 01 (6 Sesi • Diskaun 15%)',
+    Selected_Package: 'Pakej Penuh Siri 01 (6 Sesi • Diskaun 10%)',
     Unlocked_Sessions: '1,2,3,4,5,6',
     Payment_Status: 'Active',
     Receipt_Drive_URL: 'https://drive.google.com/file/d/mock-receipt-ak001/view',
@@ -120,7 +120,7 @@ export const INITIAL_STUDENTS = [
     School_Name: "SMK Dato' Sagor",
     Student_Gmail: 'nurul.izzah@gmail.com',
     Parent_WhatsApp: '012-7749201',
-    Selected_Package: 'Pakej Penuh Siri 01 (6 Sesi • Diskaun 15%)',
+    Selected_Package: 'Pakej Penuh Siri 01 (6 Sesi • Diskaun 10%)',
     Unlocked_Sessions: '1,2,3,4,5,6',
     Payment_Status: 'Pending',
     Receipt_Drive_URL: 'https://drive.google.com/file/d/mock-receipt-ak002/view',
@@ -267,7 +267,7 @@ export const INITIAL_SETTINGS = {
   Admin_Emails: 'amierulhafreez@gmail.com,cikguhafreez@gmail.com,admin@cikguhafreez.my',
   DuitNow_QR_Image_URL: '',
   Announcement_Banner:
-    'Pendaftaran Siri 01 (6 Sesi • 1 Jam 30 Minit/sesi) kini dibuka! Diskaun 15% untuk penyertaan penuh siri.',
+    'Pendaftaran Siri 01 (6 Sesi • 1 Jam 30 Minit/sesi) kini dibuka! Diskaun 10% untuk penyertaan penuh siri.',
   Visitor_Count: '1',
 };
 
@@ -329,7 +329,7 @@ export function calculatePackagePrice(selectedPackage, unlockedSessions, totalSe
   }
   if (pkg.includes('penuh') || (totalSeriesSessions > 1 && count >= totalSeriesSessions)) {
     const base = (pkg.includes('penuh') && count === 0 ? totalSeriesSessions : count) * 15;
-    return Math.round(base * 0.85 * 100) / 100;
+    return Math.round(base * 0.9 * 100) / 100;
   }
   if (pkg.includes('bab 2')) return (count || 2) * 15;
   if (pkg.includes('bab 3')) return (count || 4) * 15;

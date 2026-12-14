@@ -108,25 +108,25 @@ export function EnrollmentModal({
     }
     return [
       {
-        id: 'full' as PackageId,
-        name: `Pakej Penuh ${currentSeries.code} (${seriesSessionCount} Sesi)`,
-        shortName: 'Semua Sesi + Diskaun 15%',
-        subtitle: `Akses kesemua ${seriesSessionCount} sesi dalam ${currentSeries.code}`,
-        priceRM: fullPricing.discountedRM,
-        originalPriceRM: fullPricing.normalRM,
-        defaultSessions: currentSeries.sessionNos,
-        badge: 'Diskaun 15%',
-        features: [],
-      },
-      {
         id: 'custom' as PackageId,
         name: 'Sesi Pilihan (RM15.00/kelas)',
         shortName: 'Sesi Pilihan',
-        subtitle: `RM15.00 / kelas (Auto diskaun 15% jika pilih semua ${seriesSessionCount})`,
+        subtitle: `RM15.00 / kelas (Auto diskaun 10% jika pilih semua ${seriesSessionCount})`,
         priceRM: null,
         originalPriceRM: undefined,
         defaultSessions: currentSeries.sessionNos.slice(0, 1),
         badge: 'Fleksibel',
+        features: [],
+      },
+      {
+        id: 'full' as PackageId,
+        name: `Pakej Penuh ${currentSeries.code} (${seriesSessionCount} Sesi)`,
+        shortName: 'Semua Sesi + Diskaun 10%',
+        subtitle: `Akses kesemua ${seriesSessionCount} sesi dalam ${currentSeries.code}`,
+        priceRM: fullPricing.discountedRM,
+        originalPriceRM: fullPricing.normalRM,
+        defaultSessions: currentSeries.sessionNos,
+        badge: 'Diskaun 10%',
         features: [],
       },
     ];
@@ -413,7 +413,7 @@ export function EnrollmentModal({
                         </p>
                         <span className="font-mono text-xs font-bold text-[#2563EB]">
                           {isFullCustomSelected
-                            ? `${customSessions.length} sesi (Diskaun 15%!) = ${formatRM(fullPricing.discountedRM)}`
+                            ? `${customSessions.length} sesi (Diskaun 10%!) = ${formatRM(fullPricing.discountedRM)}`
                             : `${customSessions.length} sesi = RM${customSessions.length * 15}`}
                         </span>
                       </div>
