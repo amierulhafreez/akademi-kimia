@@ -52,6 +52,7 @@ export interface PublicSession {
   NotaKimia_URL: string;
   SimulasiKimia_URL: string;
   Is_Live_Open: boolean;
+  isFull?: boolean;
   occupiedSeats?: number;
   maxSeats?: number;
 }

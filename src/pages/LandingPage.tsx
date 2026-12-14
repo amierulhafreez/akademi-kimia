@@ -25,7 +25,6 @@ import type { PackageId, PublicSession, SeriesDefinition } from '../types';
 import {
   BASE_CLASS_PRICE_RM,
   ECOSYSTEM_WEB_APPS,
-  MAX_SESSION_SEATS,
   PACKAGE_OPTIONS,
   PORTAL_UTAMA_LINK,
   SERIES_CATALOG,
@@ -738,10 +737,7 @@ export function LandingPage({
                   {filteredSessions.map((session, idx) => {
                     const isBab2 = session.Chapter.startsWith('Bab 2');
                     const blueprint = SIRI_1_LESSON_BLUEPRINTS[session.Session_No];
-                    const maxSeats = session.maxSeats || MAX_SESSION_SEATS;
-                    const occupied = session.occupiedSeats || 0;
-                    const remaining = Math.max(0, maxSeats - occupied);
-                    const isFull = remaining === 0;
+                    const isFull = Boolean(session.isFull);
                     return (
                       <motion.div
                         key={session.Session_No}
@@ -808,51 +804,44 @@ export function LandingPage({
                               <Calendar className="h-3.5 w-3.5 text-slate-400" />
                               {session.Date} • {session.Time_Slot.split('–')[0].trim()}
                             </span>
-                            <span
-                              className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
-                                isFull
-                                  ? 'bg-red-100 text-[#DC2626]'
-                                  : remaining <= 10
-                                    ? 'bg-amber-100 text-amber-800'
-                                    : 'bg-emerald-50 text-emerald-700'
-                              }`}
-                            >
-                              {isFull ? `PENUH (${maxSeats}/${maxSeats})` : `Baki ${remaining}/${maxSeats} slot`}
-                            </span>
+                            {isFull ? (
+                              <span className="rounded-full bg-red-100 px-2 py-0.5 font-mono text-[10px] font-bold text-[#DC2626]">
+                                PENUH
+                              </span>
+                            ) : (
+                              <span className="font-mono font-extrabold text-[#0F172A]">
+                                RM{BASE_CLASS_PRICE_RM.toFixed(2)}
+                              </span>
+                            )}
                           </div>
 
                           <div className="flex items-center justify-between gap-2">
-                            <span className="font-mono text-xs font-extrabold text-[#0F172A]">
-                              RM{BASE_CLASS_PRICE_RM.toFixed(2)}
-                            </span>
-                            <div className="flex items-center gap-2">
-                              <a
-                                href={
-                                  session.NotaKimia_URL || 'https://notakimia.cikguhafreez.my'
-                                }
-                                target="_blank"
-                                rel="noreferrer"
-                                className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-[#2563EB]"
-                              >
-                                <BookOpen className="h-3.5 w-3.5" />
-                                Nota
-                              </a>
-                              <button
-                                type="button"
-                                disabled={isFull}
-                                onClick={() => {
-                                  setSeriesModalOpen(false);
-                                  onOpenEnroll('custom', session.Session_No, activeSeries.id);
-                                }}
-                                className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
-                                  isFull
-                                    ? 'cursor-not-allowed bg-slate-200 text-slate-500'
-                                    : 'bg-[#0F172A] text-white hover:bg-[#2563EB]'
-                                }`}
-                              >
-                                {isFull ? 'Slot Penuh' : 'Daftar Sesi Ini'}
-                              </button>
-                            </div>
+                            <a
+                              href={
+                                session.NotaKimia_URL || 'https://notakimia.cikguhafreez.my'
+                              }
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 text-xs font-semibold text-slate-500 hover:text-[#2563EB]"
+                            >
+                              <BookOpen className="h-3.5 w-3.5" />
+                              Nota Rujukan
+                            </a>
+                            <button
+                              type="button"
+                              disabled={isFull}
+                              onClick={() => {
+                                setSeriesModalOpen(false);
+                                onOpenEnroll('custom', session.Session_No, activeSeries.id);
+                              }}
+                              className={`rounded-xl px-3.5 py-1.5 text-xs font-bold transition ${
+                                isFull
+                                  ? 'cursor-not-allowed bg-slate-200 text-slate-500'
+                                  : 'bg-[#0F172A] text-white hover:bg-[#2563EB]'
+                              }`}
+                            >
+                              {isFull ? 'Slot Penuh' : 'Daftar Sesi Ini'}
+                            </button>
                           </div>
                         </div>
                       </motion.div>
@@ -929,12 +918,8 @@ export function LandingPage({
                     const isPkgUnavailable =
                       pkg.id === 'custom'
                         ? activeSeriesSessions.length > 0 &&
-                          activeSeriesSessions.every(
-                            (s) => (s.occupiedSeats || 0) >= (s.maxSeats || MAX_SESSION_SEATS),
-                          )
-                        : pkgSessions.some(
-                            (s) => (s.occupiedSeats || 0) >= (s.maxSeats || MAX_SESSION_SEATS),
-                          );
+                          activeSeriesSessions.every((s) => Boolean(s.isFull))
+                        : pkgSessions.some((s) => Boolean(s.isFull));
                     return (
                       <div
                         key={pkg.id}

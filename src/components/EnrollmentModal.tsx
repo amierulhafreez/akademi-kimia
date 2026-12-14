@@ -13,7 +13,6 @@ import {
 import type { FormLevel, PackageId, PublicSession, SeriesDefinition, StudentRecord } from '../types';
 import {
   BASE_CLASS_PRICE_RM,
-  MAX_SESSION_SEATS,
   PACKAGE_OPTIONS,
   SERIES_CATALOG,
   calculatePriceRM,
@@ -387,12 +386,8 @@ export function EnrollmentModal({
                       const isPkgFull =
                         pkg.id === 'custom'
                           ? seriesSessions.length > 0 &&
-                            seriesSessions.every(
-                              (s) => (s.occupiedSeats || 0) >= (s.maxSeats || MAX_SESSION_SEATS),
-                            )
-                          : pkgSessions.some(
-                              (s) => (s.occupiedSeats || 0) >= (s.maxSeats || MAX_SESSION_SEATS),
-                            );
+                            seriesSessions.every((s) => Boolean(s.isFull))
+                          : pkgSessions.some((s) => Boolean(s.isFull));
                       return (
                         <button
                           key={pkg.id}
@@ -410,7 +405,7 @@ export function EnrollmentModal({
                           <div className="min-w-0">
                             <p className="text-sm font-bold text-[#0F172A]">{pkg.name}</p>
                             <p className="mt-0.5 text-xs text-slate-500">
-                              {isPkgFull ? 'Slot sesi dalam pakej ini telah penuh (90/90).' : pkg.subtitle}
+                              {isPkgFull ? 'Slot sesi dalam pakej ini telah penuh.' : pkg.subtitle}
                             </p>
                           </div>
                           <div className="flex shrink-0 flex-col items-end gap-0.5">
@@ -448,10 +443,7 @@ export function EnrollmentModal({
                       </div>
                       <div className="grid gap-1.5 sm:grid-cols-2">
                         {seriesSessions.map((s) => {
-                          const maxSeats = s.maxSeats || MAX_SESSION_SEATS;
-                          const occupied = s.occupiedSeats || 0;
-                          const remaining = Math.max(0, maxSeats - occupied);
-                          const isFull = remaining === 0;
+                          const isFull = Boolean(s.isFull);
                           const checked = !isFull && customSessions.includes(s.Session_No);
                           return (
                             <button
@@ -483,17 +475,11 @@ export function EnrollmentModal({
                                   <strong>Sesi {s.Session_No}:</strong> {s.Topic_Title}
                                 </span>
                               </div>
-                              <span
-                                className={`shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold ${
-                                  isFull
-                                    ? 'bg-red-100 text-[#DC2626]'
-                                    : remaining <= 10
-                                      ? 'bg-amber-100 text-amber-800'
-                                      : 'bg-emerald-50 text-emerald-700'
-                                }`}
-                              >
-                                {isFull ? 'PENUH' : `${remaining}/${maxSeats}`}
-                              </span>
+                              {isFull && (
+                                <span className="shrink-0 rounded-md bg-red-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-[#DC2626]">
+                                  PENUH
+                                </span>
+                              )}
                             </button>
                           );
                         })}

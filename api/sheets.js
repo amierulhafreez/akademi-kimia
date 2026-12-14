@@ -34,7 +34,7 @@ import {
 
 function sanitizePublicSession(session, occupancy = {}) {
   const sessionNo = Number(session.Session_No);
-  // NEVER expose Meet_URL, Worksheet_PDF_URL, Answer_PDF_URL, or Recording_Drive_URL publicly
+  // NEVER expose Meet_URL, Worksheet_PDF_URL, Answer_PDF_URL, Recording_Drive_URL, or seat counts publicly
   return {
     Session_No: sessionNo,
     Chapter: session.Chapter,
@@ -44,8 +44,7 @@ function sanitizePublicSession(session, occupancy = {}) {
     NotaKimia_URL: session.NotaKimia_URL,
     SimulasiKimia_URL: session.SimulasiKimia_URL,
     Is_Live_Open: Boolean(session.Is_Live_Open),
-    occupiedSeats: occupancy[sessionNo] || 0,
-    maxSeats: MAX_SESSION_SEATS,
+    isFull: (occupancy[sessionNo] || 0) >= MAX_SESSION_SEATS,
   };
 }
 
@@ -392,7 +391,7 @@ export default async function handler(req, res) {
         );
         if (fullSessions.length > 0) {
           return res.status(409).json({
-            error: `Maaf, slot untuk Sesi ${fullSessions.join(', ')} telah penuh (${MAX_SESSION_SEATS}/${MAX_SESSION_SEATS} peserta). Sila pilih sesi lain yang masih mempunyai kekosongan.`,
+            error: `Maaf, slot untuk Sesi ${fullSessions.join(', ')} telah penuh. Sila pilih sesi lain yang masih dibuka.`,
           });
         }
 
