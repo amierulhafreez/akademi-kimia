@@ -1,3 +1,16 @@
+export const MAX_SESSION_SEATS = 90;
+
+export function computeSessionOccupancy(students) {
+  const counts = {};
+  for (const s of students || []) {
+    if (s.Payment_Status !== 'Active' && s.Payment_Status !== 'Pending') continue;
+    for (const no of parseSessionList(s.Unlocked_Sessions)) {
+      counts[no] = (counts[no] || 0) + 1;
+    }
+  }
+  return counts;
+}
+
 export const SERIES_DEFINITIONS = [
   {
     id: 'siri-persediaan-f4-f5',

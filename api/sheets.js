@@ -17,6 +17,8 @@ import {
 } from './_lib/googleClient.js';
 import { calculatePackagePrice, isSessionInStudentSeries } from './_lib/mockStore.js';
 import {
+  MAX_SESSION_SEATS,
+  computeSessionOccupancy,
   getSeriesById,
   getSeriesSessionCount,
   isSessionInSeries,
@@ -30,10 +32,11 @@ import {
   isAdminEmail,
 } from './_lib/auth.js';
 
-function sanitizePublicSession(session) {
+function sanitizePublicSession(session, occupancy = {}) {
+  const sessionNo = Number(session.Session_No);
   // NEVER expose Meet_URL, Worksheet_PDF_URL, Answer_PDF_URL, or Recording_Drive_URL publicly
   return {
-    Session_No: Number(session.Session_No),
+    Session_No: sessionNo,
     Chapter: session.Chapter,
     Topic_Title: session.Topic_Title,
     Date: session.Date,
@@ -41,6 +44,8 @@ function sanitizePublicSession(session) {
     NotaKimia_URL: session.NotaKimia_URL,
     SimulasiKimia_URL: session.SimulasiKimia_URL,
     Is_Live_Open: Boolean(session.Is_Live_Open),
+    occupiedSeats: occupancy[sessionNo] || 0,
+    maxSeats: MAX_SESSION_SEATS,
   };
 }
 
@@ -84,8 +89,13 @@ export default async function handler(req, res) {
   try {
     if (req.method === 'GET') {
       if (action === 'public') {
-        const [sessions, settings] = await Promise.all([getSessions(), getSettings()]);
+        const [sessions, settings, students] = await Promise.all([
+          getSessions(),
+          getSettings(),
+          getStudents(),
+        ]);
         const seriesCatalog = parseSeriesCatalog(settings);
+        const occupancy = computeSessionOccupancy(students);
         return res.status(200).json({
           isMockMode,
           visitorCount: Number(settings.Visitor_Count) || 0,
@@ -94,7 +104,7 @@ export default async function handler(req, res) {
             Announcement_Banner: settings.Announcement_Banner || '',
           },
           seriesCatalog,
-          sessions: sessions.map(sanitizePublicSession),
+          sessions: sessions.map((s) => sanitizePublicSession(s, occupancy)),
         });
       }
 
@@ -246,10 +256,17 @@ export default async function handler(req, res) {
           };
         });
 
+        const occupancy = computeSessionOccupancy(students);
+        const sessionsWithOccupancy = sessions.map((s) => ({
+          ...s,
+          occupiedSeats: occupancy[Number(s.Session_No)] || 0,
+          maxSeats: MAX_SESSION_SEATS,
+        }));
+
         return res.status(200).json({
           isMockMode,
           students: enrichedStudents,
-          sessions,
+          sessions: sessionsWithOccupancy,
           attendance,
           settings,
           seriesCatalog,
@@ -365,6 +382,17 @@ export default async function handler(req, res) {
               duplicate.Payment_Status === 'Active'
                 ? `Emel Gmail ini telah berdaftar dan aktif untuk ${targetSeries.code}. Sila terus log masuk ke Portal Pelajar.`
                 : `Pendaftaran untuk ${targetSeries.code} dengan Emel Gmail ini sedang dalam semakan Cikgu Hafreez.`,
+          });
+        }
+
+        // Enforce 90-seat capacity per session (Active + Pending reserve slots)
+        const occupancy = computeSessionOccupancy(existingStudents);
+        const fullSessions = seriesScopedSessions.filter(
+          (no) => (occupancy[no] || 0) >= MAX_SESSION_SEATS,
+        );
+        if (fullSessions.length > 0) {
+          return res.status(409).json({
+            error: `Maaf, slot untuk Sesi ${fullSessions.join(', ')} telah penuh (${MAX_SESSION_SEATS}/${MAX_SESSION_SEATS} peserta). Sila pilih sesi lain yang masih mempunyai kekosongan.`,
           });
         }
 

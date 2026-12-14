@@ -1153,6 +1153,15 @@ export function AdminDashboardPage({
                           {session.Session_No === 99 ? 'SESI KHAS' : `SESI ${session.Session_No}`} •{' '}
                           {session.Chapter}
                         </span>
+                        <span
+                          className={`rounded-full px-2 py-0.5 font-mono text-[10px] font-bold ${
+                            (session.occupiedSeats || 0) >= (session.maxSeats || 90)
+                              ? 'bg-red-100 text-[#DC2626]'
+                              : 'bg-emerald-50 text-emerald-700'
+                          }`}
+                        >
+                          {session.occupiedSeats ?? 0}/{session.maxSeats ?? 90} slot
+                        </span>
                       </div>
                       <h3 className="text-base font-extrabold text-[#0F172A]">
                         {session.Topic_Title}

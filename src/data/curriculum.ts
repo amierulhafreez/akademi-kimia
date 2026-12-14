@@ -2,6 +2,7 @@ import type { PackageId, SeriesDefinition } from '../types';
 
 export const BASE_CLASS_PRICE_RM = 15;
 export const FULL_SERIES_DISCOUNT_RATE = 0.1;
+export const MAX_SESSION_SEATS = 90;
 
 export interface FullSeriesPricing {
   sessionCount: number;

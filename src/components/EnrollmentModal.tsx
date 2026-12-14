@@ -13,6 +13,7 @@ import {
 import type { FormLevel, PackageId, PublicSession, SeriesDefinition, StudentRecord } from '../types';
 import {
   BASE_CLASS_PRICE_RM,
+  MAX_SESSION_SEATS,
   PACKAGE_OPTIONS,
   SERIES_CATALOG,
   calculatePriceRM,
@@ -377,29 +378,55 @@ export function EnrollmentModal({
                       const active = packageId === pkg.id;
                       const priceLabel =
                         pkg.priceRM !== null ? formatRM(pkg.priceRM) : 'RM15 / kelas';
+                      const pkgSessions =
+                        pkg.id === 'custom'
+                          ? seriesSessions
+                          : seriesSessions.filter((s) =>
+                              pkg.defaultSessions.includes(s.Session_No),
+                            );
+                      const isPkgFull =
+                        pkg.id === 'custom'
+                          ? seriesSessions.length > 0 &&
+                            seriesSessions.every(
+                              (s) => (s.occupiedSeats || 0) >= (s.maxSeats || MAX_SESSION_SEATS),
+                            )
+                          : pkgSessions.some(
+                              (s) => (s.occupiedSeats || 0) >= (s.maxSeats || MAX_SESSION_SEATS),
+                            );
                       return (
                         <button
                           key={pkg.id}
                           type="button"
+                          disabled={isPkgFull}
                           onClick={() => setPackageId(pkg.id)}
                           className={`flex items-start justify-between gap-2 rounded-2xl border p-3.5 text-left transition ${
-                            active
-                              ? 'border-[#2563EB] bg-blue-50/75 ring-2 ring-[#2563EB]/20'
-                              : 'border-slate-200 bg-white/80 hover:border-slate-300'
+                            isPkgFull
+                              ? 'cursor-not-allowed border-slate-200 bg-slate-100/80 opacity-60'
+                              : active
+                                ? 'border-[#2563EB] bg-blue-50/75 ring-2 ring-[#2563EB]/20'
+                                : 'border-slate-200 bg-white/80 hover:border-slate-300'
                           }`}
                         >
                           <div className="min-w-0">
                             <p className="text-sm font-bold text-[#0F172A]">{pkg.name}</p>
-                            <p className="mt-0.5 text-xs text-slate-500">{pkg.subtitle}</p>
+                            <p className="mt-0.5 text-xs text-slate-500">
+                              {isPkgFull ? 'Slot sesi dalam pakej ini telah penuh (90/90).' : pkg.subtitle}
+                            </p>
                           </div>
                           <div className="flex shrink-0 flex-col items-end gap-0.5">
-                            {pkg.originalPriceRM && (
+                            {pkg.originalPriceRM && !isPkgFull && (
                               <span className="font-mono text-[10px] text-slate-400 line-through">
                                 RM{pkg.originalPriceRM}
                               </span>
                             )}
-                            <span className="rounded-lg bg-[#0F172A] px-2.5 py-1 font-mono text-xs font-bold text-[#F59E0B]">
-                              {priceLabel}
+                            <span
+                              className={`rounded-lg px-2.5 py-1 font-mono text-xs font-bold ${
+                                isPkgFull
+                                  ? 'bg-red-100 text-[#DC2626]'
+                                  : 'bg-[#0F172A] text-[#F59E0B]'
+                              }`}
+                            >
+                              {isPkgFull ? 'PENUH' : priceLabel}
                             </span>
                           </div>
                         </button>
@@ -421,29 +448,51 @@ export function EnrollmentModal({
                       </div>
                       <div className="grid gap-1.5 sm:grid-cols-2">
                         {seriesSessions.map((s) => {
-                          const checked = customSessions.includes(s.Session_No);
+                          const maxSeats = s.maxSeats || MAX_SESSION_SEATS;
+                          const occupied = s.occupiedSeats || 0;
+                          const remaining = Math.max(0, maxSeats - occupied);
+                          const isFull = remaining === 0;
+                          const checked = !isFull && customSessions.includes(s.Session_No);
                           return (
                             <button
                               key={s.Session_No}
                               type="button"
+                              disabled={isFull}
                               onClick={() => toggleCustomSession(s.Session_No)}
-                              className={`flex items-center gap-2 rounded-xl border px-2.5 py-2 text-left text-xs transition ${
-                                checked
-                                  ? 'border-[#2563EB] bg-white font-semibold text-[#0F172A]'
-                                  : 'border-slate-200/70 bg-white/50 text-slate-600'
+                              className={`flex items-center justify-between gap-2 rounded-xl border px-2.5 py-2 text-left text-xs transition ${
+                                isFull
+                                  ? 'cursor-not-allowed border-slate-200 bg-slate-100/80 text-slate-400'
+                                  : checked
+                                    ? 'border-[#2563EB] bg-white font-semibold text-[#0F172A]'
+                                    : 'border-slate-200/70 bg-white/50 text-slate-600'
                               }`}
                             >
+                              <div className="flex min-w-0 items-center gap-2">
+                                <span
+                                  className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
+                                    isFull
+                                      ? 'border-slate-300 bg-slate-200'
+                                      : checked
+                                        ? 'border-[#2563EB] bg-[#2563EB] text-white'
+                                        : 'border-slate-300 bg-white'
+                                  }`}
+                                >
+                                  {checked && <Check className="h-3 w-3" />}
+                                </span>
+                                <span className="truncate">
+                                  <strong>Sesi {s.Session_No}:</strong> {s.Topic_Title}
+                                </span>
+                              </div>
                               <span
-                                className={`flex h-4 w-4 shrink-0 items-center justify-center rounded border ${
-                                  checked
-                                    ? 'border-[#2563EB] bg-[#2563EB] text-white'
-                                    : 'border-slate-300 bg-white'
+                                className={`shrink-0 rounded-md px-1.5 py-0.5 font-mono text-[10px] font-bold ${
+                                  isFull
+                                    ? 'bg-red-100 text-[#DC2626]'
+                                    : remaining <= 10
+                                      ? 'bg-amber-100 text-amber-800'
+                                      : 'bg-emerald-50 text-emerald-700'
                                 }`}
                               >
-                                {checked && <Check className="h-3 w-3" />}
-                              </span>
-                              <span className="truncate">
-                                <strong>Sesi {s.Session_No}:</strong> {s.Topic_Title}
+                                {isFull ? 'PENUH' : `${remaining}/${maxSeats}`}
                               </span>
                             </button>
                           );
