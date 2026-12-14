@@ -6,6 +6,7 @@ import type {
   FormLevel,
   PaymentStatus,
   PublicDashboardResponse,
+  SeriesDefinition,
   StudentDashboardResponse,
   StudentRecord,
 } from '../types';
@@ -209,4 +210,60 @@ export async function adminUpdateSettings(
     body: JSON.stringify({ action: 'admin-update-settings', ...payload }),
   });
   return parseJsonResponse<{ settings: Required<AppSettings> }>(res);
+}
+
+export async function adminSaveSeries(
+  token: string,
+  series: Partial<SeriesDefinition> & { code: string; title: string },
+): Promise<{ series: SeriesDefinition; seriesCatalog: SeriesDefinition[] }> {
+  const res = await fetch('/api/sheets?action=admin-save-series', {
+    method: 'POST',
+    headers: authHeaders(token),
+    body: JSON.stringify({ action: 'admin-save-series', series }),
+  });
+  return parseJsonResponse<{ series: SeriesDefinition; seriesCatalog: SeriesDefinition[] }>(res);
+}
+
+export async function adminDeleteSeries(
+  token: string,
+  seriesId: string,
+  deleteSessions = false,
+): Promise<{ seriesCatalog: SeriesDefinition[] }> {
+  const res = await fetch('/api/sheets?action=admin-delete-series', {
+    method: 'POST',
+    headers: authHeaders(token),
+    body: JSON.stringify({ action: 'admin-delete-series', seriesId, deleteSessions }),
+  });
+  return parseJsonResponse<{ seriesCatalog: SeriesDefinition[] }>(res);
+}
+
+export async function adminCreateSession(
+  token: string,
+  payload: {
+    seriesId: string;
+    Chapter: string;
+    Topic_Title: string;
+    Date?: string;
+    Time_Slot?: string;
+    Meet_URL?: string;
+  },
+): Promise<{ session: AdminSession; seriesCatalog: SeriesDefinition[] }> {
+  const res = await fetch('/api/sheets?action=admin-create-session', {
+    method: 'POST',
+    headers: authHeaders(token),
+    body: JSON.stringify({ action: 'admin-create-session', ...payload }),
+  });
+  return parseJsonResponse<{ session: AdminSession; seriesCatalog: SeriesDefinition[] }>(res);
+}
+
+export async function adminDeleteSession(
+  token: string,
+  sessionNo: number,
+): Promise<{ seriesCatalog: SeriesDefinition[] }> {
+  const res = await fetch('/api/sheets?action=admin-delete-session', {
+    method: 'POST',
+    headers: authHeaders(token),
+    body: JSON.stringify({ action: 'admin-delete-session', sessionNo }),
+  });
+  return parseJsonResponse<{ seriesCatalog: SeriesDefinition[] }>(res);
 }

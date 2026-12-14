@@ -82,6 +82,7 @@ export interface AppSettings {
   DuitNow_QR_Image_URL: string;
   Announcement_Banner: string;
   Visitor_Count?: string;
+  Series_Catalog_JSON?: string;
 }
 
 export interface AuthUser {
@@ -96,6 +97,7 @@ export interface PublicDashboardResponse {
   visitorCount: number;
   settings: AppSettings;
   sessions: PublicSession[];
+  seriesCatalog?: SeriesDefinition[];
 }
 
 export interface StudentDashboardResponse {
@@ -108,6 +110,7 @@ export interface StudentDashboardResponse {
   settings: AppSettings;
   attendance: AttendanceRecord[];
   sessions: StudentSession[];
+  seriesCatalog?: SeriesDefinition[];
 }
 
 export interface SessionAttendanceStat {
@@ -121,7 +124,8 @@ export interface AdminOverviewResponse {
   students: StudentRecord[];
   sessions: AdminSession[];
   attendance: AttendanceRecord[];
-  settings: Required<AppSettings>;
+  settings: AppSettings;
+  seriesCatalog?: SeriesDefinition[];
   kpis: {
     totalRegistered: number;
     activePaid: number;

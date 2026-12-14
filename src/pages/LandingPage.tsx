@@ -20,7 +20,7 @@ import {
   Users,
   Video,
 } from 'lucide-react';
-import type { PackageId, PublicSession } from '../types';
+import type { PackageId, PublicSession, SeriesDefinition } from '../types';
 import {
   BASE_CLASS_PRICE_RM,
   ECOSYSTEM_WEB_APPS,
@@ -34,6 +34,7 @@ import {
 
 interface LandingPageProps {
   sessions: PublicSession[];
+  seriesCatalog?: SeriesDefinition[];
   visitorCount: number | null;
   onOpenEnroll: (
     packageId?: PackageId,
@@ -45,21 +46,26 @@ interface LandingPageProps {
 
 export function LandingPage({
   sessions,
+  seriesCatalog = SERIES_CATALOG,
   visitorCount,
   onOpenEnroll,
   onOpenLogin,
 }: LandingPageProps) {
-  const [selectedSeriesId, setSelectedSeriesId] = useState<string>(SERIES_CATALOG[0].id);
+  const [selectedSeriesId, setSelectedSeriesId] = useState<string>(seriesCatalog[0]?.id || SERIES_CATALOG[0].id);
   const [chapterFilter, setChapterFilter] = useState<'all' | 'bab2' | 'bab3'>('all');
 
   const activeSeries = useMemo(
-    () => SERIES_CATALOG.find((s) => s.id === selectedSeriesId) || SERIES_CATALOG[0],
-    [selectedSeriesId],
+    () => seriesCatalog.find((s) => s.id === selectedSeriesId) || seriesCatalog[0] || SERIES_CATALOG[0],
+    [seriesCatalog, selectedSeriesId],
   );
 
   const openSeries = useMemo(
-    () => SERIES_CATALOG.find((s) => s.id === 'siri-persediaan-f4-f5') || SERIES_CATALOG[0],
-    [],
+    () =>
+      seriesCatalog.find((s) => s.id === 'siri-persediaan-f4-f5') ||
+      seriesCatalog.find((s) => s.status === 'open') ||
+      seriesCatalog[0] ||
+      SERIES_CATALOG[0],
+    [seriesCatalog],
   );
   const siri1Sessions = useMemo(
     () => sessions.filter((s) => openSeries.sessionNos.includes(s.Session_No)),
@@ -429,8 +435,16 @@ export function LandingPage({
         </div>
 
         {/* Series Selector Navigation Cards */}
-        <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-          {SERIES_CATALOG.map((series) => {
+        <div
+          className={`grid gap-3 sm:grid-cols-2 ${
+            seriesCatalog.length <= 2
+              ? 'lg:grid-cols-2'
+              : seriesCatalog.length === 3
+                ? 'lg:grid-cols-3'
+                : 'lg:grid-cols-4'
+          }`}
+        >
+          {seriesCatalog.map((series) => {
             const selected = series.id === activeSeries.id;
             const isOpen = series.status === 'open';
             const count =

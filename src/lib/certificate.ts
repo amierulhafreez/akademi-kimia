@@ -1,6 +1,6 @@
 import { jsPDF } from 'jspdf';
-import type { StudentRecord } from '../types';
-import { getSeriesById, resolveStudentSeriesId } from '../data/curriculum';
+import type { SeriesDefinition, StudentRecord } from '../types';
+import { SERIES_CATALOG, getSeriesById, resolveStudentSeriesId } from '../data/curriculum';
 
 function computeSerialHash(studentId: string, email: string): string {
   const input = `${studentId}:${email.toLowerCase()}:2026`;
@@ -28,12 +28,15 @@ async function loadImageAsDataUrl(url: string): Promise<string | null> {
   }
 }
 
-function resolveSeriesTitle(student: StudentRecord): {
+function resolveSeriesTitle(
+  student: StudentRecord,
+  catalog: SeriesDefinition[] = SERIES_CATALOG,
+): {
   headerTag: string;
   programTitle: string;
   programSubtitle: string;
 } {
-  const series = getSeriesById(resolveStudentSeriesId(student));
+  const series = getSeriesById(resolveStudentSeriesId(student, catalog), catalog);
   return {
     headerTag: `KIMIA KSSM  |  ${series.code}`,
     programTitle: series.title,
@@ -45,6 +48,7 @@ export async function generateCertificatePdf(
   student: StudentRecord,
   attendedCount: number,
   totalSessions = 6,
+  seriesCatalog: SeriesDefinition[] = SERIES_CATALOG,
 ): Promise<string> {
   const [logoDataUrl, signatureDataUrl] = await Promise.all([
     loadImageAsDataUrl('/icon-192.png'),
@@ -59,7 +63,7 @@ export async function generateCertificatePdf(
 
   const width = 297;
   const height = 210;
-  const { headerTag, programTitle, programSubtitle } = resolveSeriesTitle(student);
+  const { headerTag, programTitle, programSubtitle } = resolveSeriesTitle(student, seriesCatalog);
 
   // Crisp White canvas
   doc.setFillColor(255, 255, 255);

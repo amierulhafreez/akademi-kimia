@@ -5,6 +5,8 @@ import {
   updateStudentById,
   getSessions,
   updateSessionByNo,
+  appendSession,
+  deleteSessionByNo,
   getAttendance,
   appendAttendance,
   getSettings,
@@ -18,6 +20,7 @@ import {
   getSeriesById,
   getSeriesSessionCount,
   isSessionInSeries,
+  parseSeriesCatalog,
   resolveStudentSeriesId,
 } from './_lib/seriesCatalog.js';
 import {
@@ -82,6 +85,7 @@ export default async function handler(req, res) {
     if (req.method === 'GET') {
       if (action === 'public') {
         const [sessions, settings] = await Promise.all([getSessions(), getSettings()]);
+        const seriesCatalog = parseSeriesCatalog(settings);
         return res.status(200).json({
           isMockMode,
           visitorCount: Number(settings.Visitor_Count) || 0,
@@ -89,6 +93,7 @@ export default async function handler(req, res) {
             DuitNow_QR_Image_URL: settings.DuitNow_QR_Image_URL || '',
             Announcement_Banner: settings.Announcement_Banner || '',
           },
+          seriesCatalog,
           sessions: sessions.map(sanitizePublicSession),
         });
       }
@@ -106,12 +111,13 @@ export default async function handler(req, res) {
           getSettings(),
         ]);
 
+        const seriesCatalog = parseSeriesCatalog(settings);
         const isAdmin = isAdminEmail(user.email, settings);
         const enrollments = students
           .filter((s) => String(s.Student_Gmail || '').trim().toLowerCase() === user.email)
           .map((s) => ({
             ...s,
-            Series_ID: resolveStudentSeriesId(s),
+            Series_ID: resolveStudentSeriesId(s, seriesCatalog),
           }));
 
         const requestedSeriesId = String(req.query.seriesId || '').trim();
@@ -128,13 +134,15 @@ export default async function handler(req, res) {
         const unlockedSet = new Set(
           student && student.Payment_Status === 'Active'
             ? parseUnlockedSessions(student.Unlocked_Sessions).filter((n) =>
-                isSessionInStudentSeries(student, n),
+                isSessionInSeries(activeSeriesId, n, seriesCatalog),
               )
             : [],
         );
 
         const visibleSessions = student
-          ? sessions.filter((s) => isSessionInStudentSeries(student, Number(s.Session_No)))
+          ? sessions.filter((s) =>
+              isSessionInSeries(activeSeriesId, Number(s.Session_No), seriesCatalog),
+            )
           : [];
 
         const visibleSet = new Set(visibleSessions.map((s) => Number(s.Session_No)));
@@ -151,6 +159,7 @@ export default async function handler(req, res) {
           student,
           enrollments,
           activeSeriesId,
+          seriesCatalog,
           settings: {
             DuitNow_QR_Image_URL: settings.DuitNow_QR_Image_URL || '',
             Announcement_Banner: settings.Announcement_Banner || '',
@@ -180,9 +189,10 @@ export default async function handler(req, res) {
           getAttendance(),
         ]);
 
+        const seriesCatalog = parseSeriesCatalog(settings);
         const enrichedStudents = students.map((s) => ({
           ...s,
-          Series_ID: resolveStudentSeriesId(s),
+          Series_ID: resolveStudentSeriesId(s, seriesCatalog),
         }));
 
         const activeStudents = enrichedStudents.filter((s) => s.Payment_Status === 'Active');
@@ -197,7 +207,7 @@ export default async function handler(req, res) {
                 calculatePackagePrice(
                   s.Selected_Package,
                   s.Unlocked_Sessions,
-                  getSeriesSessionCount(s.Series_ID),
+                  getSeriesSessionCount(s.Series_ID, seriesCatalog),
                 ),
               0,
             ) * 100,
@@ -210,7 +220,7 @@ export default async function handler(req, res) {
                 calculatePackagePrice(
                   s.Selected_Package,
                   s.Unlocked_Sessions,
-                  getSeriesSessionCount(s.Series_ID),
+                  getSeriesSessionCount(s.Series_ID, seriesCatalog),
                 ),
               0,
             ) * 100,
@@ -242,6 +252,7 @@ export default async function handler(req, res) {
           sessions,
           attendance,
           settings,
+          seriesCatalog,
           kpis: {
             totalRegistered: students.length,
             activePaid: activeStudents.length,
@@ -309,16 +320,25 @@ export default async function handler(req, res) {
           return res.status(400).json({ error: 'Format Emel Gmail Pelajar tidak sah.' });
         }
 
-        const targetSeriesId = resolveStudentSeriesId({
-          Series_ID,
-          Selected_Package,
-          Unlocked_Sessions: formatUnlockedSessions(Unlocked_Sessions),
-        });
-        const targetSeries = getSeriesById(targetSeriesId);
+        const [existingStudents, settings] = await Promise.all([
+          getStudents(),
+          getSettings(),
+        ]);
+        const seriesCatalog = parseSeriesCatalog(settings);
+
+        const targetSeriesId = resolveStudentSeriesId(
+          {
+            Series_ID,
+            Selected_Package,
+            Unlocked_Sessions: formatUnlockedSessions(Unlocked_Sessions),
+          },
+          seriesCatalog,
+        );
+        const targetSeries = getSeriesById(targetSeriesId, seriesCatalog);
 
         const normalizedForm = Form_Level === 'F3' ? 'F3' : 'F4';
         const seriesScopedSessions = parseUnlockedSessions(Unlocked_Sessions).filter((n) =>
-          isSessionInSeries(targetSeriesId, n),
+          isSessionInSeries(targetSeriesId, n, seriesCatalog),
         );
         const formattedSessions = formatUnlockedSessions(seriesScopedSessions);
         if (!formattedSessions) {
@@ -333,11 +353,10 @@ export default async function handler(req, res) {
             .json({ error: 'Sila muat naik resit pembayaran DuitNow terlebih dahulu.' });
         }
 
-        const existingStudents = await getStudents();
         const duplicate = existingStudents.find(
           (s) =>
             String(s.Student_Gmail || '').trim().toLowerCase() === email &&
-            resolveStudentSeriesId(s) === targetSeriesId,
+            resolveStudentSeriesId(s, seriesCatalog) === targetSeriesId,
         );
 
         if (duplicate && duplicate.Payment_Status !== 'Rejected') {
@@ -413,13 +432,15 @@ export default async function handler(req, res) {
           getSettings(),
         ]);
 
+        const seriesCatalog = parseSeriesCatalog(settings);
         const isAdmin = isAdminEmail(user.email, settings);
         const matchingEnrollments = students.filter(
           (s) => String(s.Student_Gmail || '').trim().toLowerCase() === user.email,
         );
         const student =
-          matchingEnrollments.find((s) => isSessionInStudentSeries(s, sessionNo)) ||
-          matchingEnrollments[0];
+          matchingEnrollments.find((s) =>
+            isSessionInSeries(resolveStudentSeriesId(s, seriesCatalog), sessionNo, seriesCatalog),
+          ) || matchingEnrollments[0];
 
         const session = sessions.find((s) => Number(s.Session_No) === sessionNo);
         if (!session) {
@@ -432,7 +453,7 @@ export default async function handler(req, res) {
               .status(403)
               .json({ error: 'Akses kelas hanya untuk pelajar berstatus Aktif.' });
           }
-          if (!isSessionInStudentSeries(student, sessionNo)) {
+          if (!isSessionInSeries(resolveStudentSeriesId(student, seriesCatalog), sessionNo, seriesCatalog)) {
             return res
               .status(403)
               .json({ error: 'Sesi ini bukan sebahagian daripada siri yang anda daftarkan.' });
@@ -494,13 +515,15 @@ export default async function handler(req, res) {
           getSettings(),
         ]);
 
+        const seriesCatalog = parseSeriesCatalog(settings);
         const isAdmin = isAdminEmail(user.email, settings);
         const matchingEnrollments = students.filter(
           (s) => String(s.Student_Gmail || '').trim().toLowerCase() === user.email,
         );
         const student =
-          matchingEnrollments.find((s) => isSessionInStudentSeries(s, sessionNo)) ||
-          matchingEnrollments[0];
+          matchingEnrollments.find((s) =>
+            isSessionInSeries(resolveStudentSeriesId(s, seriesCatalog), sessionNo, seriesCatalog),
+          ) || matchingEnrollments[0];
         const session = sessions.find((s) => Number(s.Session_No) === sessionNo);
 
         if (!session) {
@@ -513,7 +536,7 @@ export default async function handler(req, res) {
               .status(403)
               .json({ error: 'Akses rakaman hanya untuk pelajar berstatus Aktif.' });
           }
-          if (!isSessionInStudentSeries(student, sessionNo)) {
+          if (!isSessionInSeries(resolveStudentSeriesId(student, seriesCatalog), sessionNo, seriesCatalog)) {
             return res
               .status(403)
               .json({ error: 'Sesi ini bukan sebahagian daripada siri yang anda daftarkan.' });
@@ -570,12 +593,13 @@ export default async function handler(req, res) {
           patch.Payment_Status = Payment_Status;
         }
         if (Unlocked_Sessions !== undefined) {
+          const seriesCatalog = parseSeriesCatalog(settings);
           const allStudents = await getStudents();
           const targetStudent = allStudents.find((s) => s.Student_ID === studentId);
           if (targetStudent) {
-            const targetSeriesId = resolveStudentSeriesId(targetStudent);
+            const targetSeriesId = resolveStudentSeriesId(targetStudent, seriesCatalog);
             const scoped = parseUnlockedSessions(Unlocked_Sessions).filter((n) =>
-              isSessionInSeries(targetSeriesId, n),
+              isSessionInSeries(targetSeriesId, n, seriesCatalog),
             );
             patch.Unlocked_Sessions = formatUnlockedSessions(scoped);
           } else {
@@ -604,6 +628,8 @@ export default async function handler(req, res) {
         }
 
         const allowedKeys = [
+          'Chapter',
+          'Topic_Title',
           'Date',
           'Time_Slot',
           'Meet_URL',
@@ -645,6 +671,208 @@ export default async function handler(req, res) {
 
         const updated = await updateSettings(patch);
         return res.status(200).json({ isMockMode, settings: updated });
+      }
+
+      if (action === 'admin-save-series') {
+        const user = await verifyUserFromRequest(req);
+        if (!user) return res.status(401).json({ error: 'Log masuk diperlukan.' });
+        const settings = await getSettings();
+        if (!isAdminEmail(user.email, settings)) {
+          return res.status(403).json({ error: 'Akses ditolak.' });
+        }
+
+        const { series } = body;
+        if (!series || !series.code?.trim() || !series.title?.trim()) {
+          return res.status(400).json({ error: 'Kod Siri dan Tajuk Siri diperlukan.' });
+        }
+
+        const catalog = parseSeriesCatalog(settings);
+        const existingIdx = series.id ? catalog.findIndex((s) => s.id === series.id) : -1;
+        const desiredCount = Math.max(1, Math.min(20, Number(series.sessionCount) || 1));
+
+        let nextSeries;
+        if (existingIdx >= 0) {
+          const existing = catalog[existingIdx];
+          let sessionNos = Array.isArray(series.sessionNos) && series.sessionNos.length > 0
+            ? series.sessionNos.map(Number).filter((n) => Number.isInteger(n) && n >= 1)
+            : existing.sessionNos;
+          nextSeries = {
+            ...existing,
+            code: String(series.code).trim().toUpperCase(),
+            title: String(series.title).trim(),
+            shortTitle: String(series.shortTitle || series.title).trim(),
+            subtitle: String(series.subtitle || '').trim(),
+            targetAudience: String(series.targetAudience || 'Pelajar Kimia KSSM').trim(),
+            basePricePerClassRM: Number(series.basePricePerClassRM) || 15,
+            status: series.status === 'open' ? 'open' : 'coming_soon',
+            timeSlot: String(series.timeSlot || '8:30 PM – 10:00 PM').trim(),
+            certificateSubtitle: String(series.certificateSubtitle || series.subtitle || '').trim(),
+            sessionNos,
+            sessionCount: sessionNos.length || desiredCount,
+          };
+          catalog[existingIdx] = nextSeries;
+        } else {
+          const slug = String(series.code)
+            .toLowerCase()
+            .replace(/[^a-z0-9]+/g, '-')
+            .replace(/^-|-$/g, '');
+          const newId = `${slug || 'siri'}-${Date.now().toString(36)}`;
+          const allUsedNos = catalog.flatMap((s) => s.sessionNos || []);
+          const maxNo = allUsedNos.length > 0 ? Math.max(...allUsedNos) : 0;
+          const startBlock = Math.max(101, Math.ceil((maxNo + 1) / 100) * 100 + 1);
+          const sessionNos = Array.from({ length: desiredCount }, (_, idx) => startBlock + idx);
+
+          nextSeries = {
+            id: newId,
+            code: String(series.code).trim().toUpperCase(),
+            title: String(series.title).trim(),
+            shortTitle: String(series.shortTitle || series.title).trim(),
+            subtitle: String(series.subtitle || '').trim(),
+            targetAudience: String(series.targetAudience || 'Pelajar Kimia KSSM').trim(),
+            basePricePerClassRM: Number(series.basePricePerClassRM) || 15,
+            status: series.status === 'open' ? 'open' : 'coming_soon',
+            sessionCount: desiredCount,
+            sessionNos,
+            timeSlot: String(series.timeSlot || '8:30 PM – 10:00 PM').trim(),
+            certificateSubtitle: String(series.certificateSubtitle || series.subtitle || '').trim(),
+          };
+          catalog.push(nextSeries);
+        }
+
+        await updateSettings({ Series_Catalog_JSON: JSON.stringify(catalog) });
+        return res.status(200).json({ isMockMode, series: nextSeries, seriesCatalog: catalog });
+      }
+
+      if (action === 'admin-delete-series') {
+        const user = await verifyUserFromRequest(req);
+        if (!user) return res.status(401).json({ error: 'Log masuk diperlukan.' });
+        const settings = await getSettings();
+        if (!isAdminEmail(user.email, settings)) {
+          return res.status(403).json({ error: 'Akses ditolak.' });
+        }
+
+        const { seriesId, deleteSessions = false } = body;
+        if (!seriesId) {
+          return res.status(400).json({ error: 'seriesId diperlukan.' });
+        }
+
+        const catalog = parseSeriesCatalog(settings);
+        const target = catalog.find((s) => s.id === seriesId);
+        if (!target) {
+          return res.status(404).json({ error: 'Siri tidak dijumpai.' });
+        }
+        if (catalog.length <= 1) {
+          return res.status(400).json({ error: 'Sekurang-kurangnya satu siri mesti dikekalkan.' });
+        }
+
+        const nextCatalog = catalog.filter((s) => s.id !== seriesId);
+        if (deleteSessions && Array.isArray(target.sessionNos)) {
+          for (const no of target.sessionNos) {
+            await deleteSessionByNo(no);
+          }
+        }
+        await updateSettings({ Series_Catalog_JSON: JSON.stringify(nextCatalog) });
+        return res.status(200).json({ isMockMode, seriesCatalog: nextCatalog });
+      }
+
+      if (action === 'admin-create-session') {
+        const user = await verifyUserFromRequest(req);
+        if (!user) return res.status(401).json({ error: 'Log masuk diperlukan.' });
+        const settings = await getSettings();
+        if (!isAdminEmail(user.email, settings)) {
+          return res.status(403).json({ error: 'Akses ditolak.' });
+        }
+
+        const { seriesId, Chapter, Topic_Title, Date: sessionDate, Time_Slot, Meet_URL } = body;
+        if (!seriesId || !Chapter?.trim() || !Topic_Title?.trim()) {
+          return res.status(400).json({ error: 'Siri, Bab dan Tajuk Topik sesi diperlukan.' });
+        }
+
+        const catalog = parseSeriesCatalog(settings);
+        const targetIdx = catalog.findIndex((s) => s.id === seriesId);
+        if (targetIdx === -1) {
+          return res.status(404).json({ error: 'Siri sasaran tidak dijumpai.' });
+        }
+
+        const existingSessions = await getSessions();
+        const existingSessionNos = new Set(existingSessions.map((s) => Number(s.Session_No)));
+        const targetSeries = catalog[targetIdx];
+
+        // Pick first unused Session_No in targetSeries.sessionNos, or allocate next consecutive number
+        let nextNo = (targetSeries.sessionNos || []).find((n) => !existingSessionNos.has(n));
+        if (!nextNo) {
+          const seriesMax =
+            targetSeries.sessionNos && targetSeries.sessionNos.length > 0
+              ? Math.max(...targetSeries.sessionNos)
+              : Math.max(0, ...Array.from(existingSessionNos));
+          nextNo = seriesMax + 1;
+          while (existingSessionNos.has(nextNo)) {
+            nextNo += 1;
+          }
+        }
+
+        const created = await appendSession({
+          Session_No: nextNo,
+          Chapter: Chapter.trim(),
+          Topic_Title: Topic_Title.trim(),
+          Date: String(sessionDate || 'Akan Diumumkan').trim(),
+          Time_Slot: String(Time_Slot || targetSeries.timeSlot || '8:30 PM – 10:00 PM').trim(),
+          Meet_URL: String(Meet_URL || '').trim(),
+          Is_Live_Open: false,
+        });
+
+        const updatedNos = Array.from(
+          new Set([...(targetSeries.sessionNos || []), nextNo]),
+        ).sort((a, b) => a - b);
+        catalog[targetIdx] = {
+          ...targetSeries,
+          sessionNos: updatedNos,
+          sessionCount: updatedNos.length,
+        };
+        await updateSettings({ Series_Catalog_JSON: JSON.stringify(catalog) });
+
+        return res.status(201).json({
+          isMockMode,
+          session: created,
+          seriesCatalog: catalog,
+        });
+      }
+
+      if (action === 'admin-delete-session') {
+        const user = await verifyUserFromRequest(req);
+        if (!user) return res.status(401).json({ error: 'Log masuk diperlukan.' });
+        const settings = await getSettings();
+        if (!isAdminEmail(user.email, settings)) {
+          return res.status(403).json({ error: 'Akses ditolak.' });
+        }
+
+        const sessionNo = Number(body.sessionNo);
+        if (!Number.isInteger(sessionNo) || sessionNo < 1) {
+          return res.status(400).json({ error: 'Nombor sesi tidak sah.' });
+        }
+
+        await deleteSessionByNo(sessionNo);
+
+        const catalog = parseSeriesCatalog(settings);
+        let changed = false;
+        const nextCatalog = catalog.map((s) => {
+          if (Array.isArray(s.sessionNos) && s.sessionNos.includes(sessionNo)) {
+            changed = true;
+            const remainingNos = s.sessionNos.filter((n) => n !== sessionNo);
+            return {
+              ...s,
+              sessionNos: remainingNos,
+              sessionCount: remainingNos.length,
+            };
+          }
+          return s;
+        });
+
+        if (changed) {
+          await updateSettings({ Series_Catalog_JSON: JSON.stringify(nextCatalog) });
+        }
+
+        return res.status(200).json({ isMockMode, seriesCatalog: nextCatalog });
       }
 
       return res.status(400).json({ error: 'Parameter action POST tidak sah.' });

@@ -145,7 +145,12 @@ export function StudentPortalPage({
 
   const handleDownloadCertificate = async () => {
     if (!data?.student) return;
-    const serial = await generateCertificatePdf(data.student, attendedCount, totalSessions);
+    const serial = await generateCertificatePdf(
+      data.student,
+      attendedCount,
+      totalSessions,
+      data.seriesCatalog,
+    );
     showToast(`Sijil Penyertaan (${serial}) berjaya dimuat turun!`, 'success');
   };
 
@@ -252,9 +257,10 @@ export function StudentPortalPage({
     );
   }
 
+  const catalog = data?.seriesCatalog;
   const enrollments = data?.enrollments || (data?.student ? [data.student] : []);
   const activeSeries = data?.student
-    ? getSeriesById(resolveStudentSeriesId(data.student))
+    ? getSeriesById(resolveStudentSeriesId(data.student, catalog), catalog)
     : null;
 
   const seriesSwitcherBar =
@@ -264,10 +270,10 @@ export function StudentPortalPage({
           Siri Berdaftar:
         </span>
         {enrollments.map((enr) => {
-          const enrSeries = getSeriesById(resolveStudentSeriesId(enr));
+          const enrSeries = getSeriesById(resolveStudentSeriesId(enr, catalog), catalog);
           const isCurrent =
             data?.student?.Student_ID === enr.Student_ID ||
-            resolveStudentSeriesId(data?.student) === enrSeries.id;
+            resolveStudentSeriesId(data?.student, catalog) === enrSeries.id;
           return (
             <button
               key={`${enr.Student_ID}-${enrSeries.id}`}

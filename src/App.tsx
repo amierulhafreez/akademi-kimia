@@ -9,15 +9,16 @@ import { LandingPage } from './pages/LandingPage';
 import { StudentPortalPage } from './pages/StudentPortalPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { fetchPublicData, trackSiteVisit } from './lib/api';
-import { ECOSYSTEM_LINKS } from './data/curriculum';
+import { ECOSYSTEM_LINKS, SERIES_CATALOG } from './data/curriculum';
 import { Eye } from 'lucide-react';
-import type { AppSettings, PackageId, PublicSession } from './types';
+import type { AppSettings, PackageId, PublicSession, SeriesDefinition } from './types';
 
 let visitTrackedInMemory = false;
 
 function AppShell() {
   const { user } = useAuth();
   const [sessions, setSessions] = useState<PublicSession[]>([]);
+  const [seriesCatalog, setSeriesCatalog] = useState<SeriesDefinition[]>(SERIES_CATALOG);
   const [settings, setSettings] = useState<AppSettings>({
     DuitNow_QR_Image_URL: '',
     Announcement_Banner: '',
@@ -35,6 +36,9 @@ function AppShell() {
     try {
       const res = await fetchPublicData();
       setSessions(res.sessions);
+      if (res.seriesCatalog && res.seriesCatalog.length > 0) {
+        setSeriesCatalog(res.seriesCatalog);
+      }
       setSettings(res.settings);
       setIsMockMode(res.isMockMode);
       setVisitorCount((prev) => (prev !== null && prev > res.visitorCount ? prev : res.visitorCount));
@@ -87,6 +91,7 @@ function AppShell() {
           element={
             <LandingPage
               sessions={sessions}
+              seriesCatalog={seriesCatalog}
               visitorCount={visitorCount}
               onOpenEnroll={handleOpenEnroll}
               onOpenLogin={() => setLoginOpen(true)}
@@ -151,6 +156,7 @@ function AppShell() {
         open={enrollOpen}
         onClose={() => setEnrollOpen(false)}
         sessions={sessions}
+        seriesCatalog={seriesCatalog}
         qrImageUrl={settings.DuitNow_QR_Image_URL}
         initialPackageId={enrollPackageId}
         initialSessionNo={enrollSessionNo}

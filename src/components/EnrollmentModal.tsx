@@ -10,7 +10,7 @@ import {
   UploadCloud,
   X,
 } from 'lucide-react';
-import type { FormLevel, PackageId, PublicSession, StudentRecord } from '../types';
+import type { FormLevel, PackageId, PublicSession, SeriesDefinition, StudentRecord } from '../types';
 import {
   BASE_CLASS_PRICE_RM,
   PACKAGE_OPTIONS,
@@ -27,6 +27,7 @@ interface EnrollmentModalProps {
   open: boolean;
   onClose: () => void;
   sessions: PublicSession[];
+  seriesCatalog?: SeriesDefinition[];
   qrImageUrl?: string;
   initialPackageId?: PackageId;
   initialSessionNo?: number | null;
@@ -48,6 +49,7 @@ export function EnrollmentModal({
   open,
   onClose,
   sessions,
+  seriesCatalog = SERIES_CATALOG,
   qrImageUrl,
   initialPackageId = 'full',
   initialSessionNo = null,
@@ -58,8 +60,8 @@ export function EnrollmentModal({
   const { showToast } = useToast();
 
   const currentSeries = useMemo(
-    () => SERIES_CATALOG.find((s) => s.id === seriesId) || SERIES_CATALOG[0],
-    [seriesId],
+    () => seriesCatalog.find((s) => s.id === seriesId) || seriesCatalog[0] || SERIES_CATALOG[0],
+    [seriesCatalog, seriesId],
   );
   const isSingleSessionSeries = currentSeries.sessionCount === 1;
 

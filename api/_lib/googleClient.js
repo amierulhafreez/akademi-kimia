@@ -43,7 +43,13 @@ export const SHEET_HEADERS = {
     'Student_Gmail',
     'Attendance_Type',
   ],
-  Settings: ['Admin_Emails', 'DuitNow_QR_Image_URL', 'Announcement_Banner', 'Visitor_Count'],
+  Settings: [
+    'Admin_Emails',
+    'DuitNow_QR_Image_URL',
+    'Announcement_Banner',
+    'Visitor_Count',
+    'Series_Catalog_JSON',
+  ],
 };
 
 function getNormalizedPrivateKey() {
@@ -297,6 +303,75 @@ export async function updateSessionByNo(sessionNo, patch) {
   };
 }
 
+export async function appendSession(session) {
+  const cleanSession = {
+    Session_No: Number(session.Session_No),
+    Chapter: String(session.Chapter || '').trim(),
+    Topic_Title: String(session.Topic_Title || '').trim(),
+    Date: String(session.Date || '').trim(),
+    Time_Slot: String(session.Time_Slot || '8:30 PM – 10:00 PM').trim(),
+    Meet_URL: String(session.Meet_URL || '').trim(),
+    Worksheet_PDF_URL: String(session.Worksheet_PDF_URL || '').trim(),
+    Answer_PDF_URL: String(session.Answer_PDF_URL || '').trim(),
+    Recording_Drive_URL: String(session.Recording_Drive_URL || '').trim(),
+    NotaKimia_URL: String(session.NotaKimia_URL || 'https://notakimia.cikguhafreez.my').trim(),
+    SimulasiKimia_URL: String(
+      session.SimulasiKimia_URL || 'https://simulasikimia.cikguhafreez.my',
+    ).trim(),
+    Is_Live_Open: parseBool(session.Is_Live_Open),
+  };
+
+  if (!isGoogleSheetsConfigured()) {
+    mockDb.sessions.push(cleanSession);
+    return structuredClone(cleanSession);
+  }
+
+  const sheets = getSheetsApi();
+  await sheets.spreadsheets.values.append({
+    spreadsheetId: process.env.GOOGLE_SHEET_ID,
+    range: 'Sessions!A:L',
+    valueInputOption: 'USER_ENTERED',
+    requestBody: {
+      values: [objectToRow(cleanSession, SHEET_HEADERS.Sessions)],
+    },
+  });
+  return cleanSession;
+}
+
+export async function deleteSessionByNo(sessionNo) {
+  const targetNo = Number(sessionNo);
+  if (!isGoogleSheetsConfigured()) {
+    const idx = mockDb.sessions.findIndex((s) => Number(s.Session_No) === targetNo);
+    if (idx === -1) return false;
+    mockDb.sessions.splice(idx, 1);
+    return true;
+  }
+
+  const sheets = getSheetsApi();
+  const res = await sheets.spreadsheets.values.get({
+    spreadsheetId: process.env.GOOGLE_SHEET_ID,
+    range: 'Sessions!A1:L',
+  });
+  const rows = res.data.values || [];
+  const header = rows[0] || SHEET_HEADERS.Sessions;
+  const remaining = rows.filter((r, i) => i === 0 || Number(r[0]) !== targetNo);
+  if (remaining.length === rows.length) return false;
+
+  await sheets.spreadsheets.values.clear({
+    spreadsheetId: process.env.GOOGLE_SHEET_ID,
+    range: 'Sessions!A1:L',
+  });
+  await sheets.spreadsheets.values.update({
+    spreadsheetId: process.env.GOOGLE_SHEET_ID,
+    range: 'Sessions!A1:L',
+    valueInputOption: 'USER_ENTERED',
+    requestBody: {
+      values: remaining.length > 0 ? remaining : [header],
+    },
+  });
+  return true;
+}
+
 export async function getAttendance() {
   if (!isGoogleSheetsConfigured()) {
     return structuredClone(mockDb.attendance);
@@ -336,7 +411,7 @@ export async function getSettings() {
   const sheets = getSheetsApi();
   const res = await sheets.spreadsheets.values.get({
     spreadsheetId: process.env.GOOGLE_SHEET_ID,
-    range: 'Settings!A1:D2',
+    range: 'Settings!A1:E2',
   });
   const list = rowsToObjects(res.data.values || [], SHEET_HEADERS.Settings);
   return (
@@ -345,6 +420,7 @@ export async function getSettings() {
       DuitNow_QR_Image_URL: '',
       Announcement_Banner: '',
       Visitor_Count: '0',
+      Series_Catalog_JSON: '',
     }
   );
 }
@@ -365,10 +441,10 @@ export async function updateSettings(patch) {
   const sheets = getSheetsApi();
   await sheets.spreadsheets.values.update({
     spreadsheetId: process.env.GOOGLE_SHEET_ID,
-    range: 'Settings!A2:D2',
+    range: 'Settings!A1:E2',
     valueInputOption: 'USER_ENTERED',
     requestBody: {
-      values: [objectToRow(updated, SHEET_HEADERS.Settings)],
+      values: [SHEET_HEADERS.Settings, objectToRow(updated, SHEET_HEADERS.Settings)],
     },
   });
   return updated;

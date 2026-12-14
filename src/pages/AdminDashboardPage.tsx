@@ -8,13 +8,16 @@ import {
   Edit3,
   ExternalLink,
   Eye,
+  Layers,
   Loader2,
+  Plus,
   Radio,
   RefreshCw,
   Save,
   Settings,
   ShieldAlert,
   ShieldCheck,
+  Trash2,
   UploadCloud,
   Users,
   Wallet,
@@ -24,6 +27,10 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
 import {
+  adminCreateSession,
+  adminDeleteSeries,
+  adminDeleteSession,
+  adminSaveSeries,
   adminUpdateSession,
   adminUpdateSettings,
   adminUpdateStudent,
@@ -38,7 +45,12 @@ import {
   parseUnlockedList,
   resolveStudentSeriesId,
 } from '../data/curriculum';
-import type { AdminOverviewResponse, AdminSession, StudentRecord } from '../types';
+import type {
+  AdminOverviewResponse,
+  AdminSession,
+  SeriesDefinition,
+  StudentRecord,
+} from '../types';
 
 interface AdminDashboardPageProps {
   onOpenLogin: () => void;
@@ -83,6 +95,33 @@ export function AdminDashboardPage({
   });
   const [savingSettings, setSavingSettings] = useState(false);
 
+  // Series CRUD modal state
+  const [seriesModalOpen, setSeriesModalOpen] = useState(false);
+  const [editingSeriesId, setEditingSeriesId] = useState<string | null>(null);
+  const [savingSeries, setSavingSeries] = useState(false);
+  const [seriesForm, setSeriesForm] = useState({
+    code: '',
+    title: '',
+    shortTitle: '',
+    subtitle: '',
+    targetAudience: 'Pelajar Kimia Tingkatan 4 & 5',
+    status: 'open' as 'open' | 'coming_soon',
+    sessionCount: 6,
+    timeSlot: '8:30 PM – 10:00 PM',
+  });
+
+  // Session Create modal state
+  const [sessionModalOpen, setSessionModalOpen] = useState(false);
+  const [creatingSession, setCreatingSession] = useState(false);
+  const [newSessionForm, setNewSessionForm] = useState({
+    seriesId: '',
+    Chapter: '',
+    Topic_Title: '',
+    Date: '',
+    Time_Slot: '8:30 PM – 10:00 PM',
+    Meet_URL: '',
+  });
+
   const loadOverview = useCallback(async () => {
     if (!token) {
       setData(null);
@@ -98,7 +137,11 @@ export function AdminDashboardPage({
         map[s.Session_No] = s;
       }
       setSessionDrafts(map);
-      setSettingsDraft(res.settings);
+      setSettingsDraft({
+        Admin_Emails: res.settings.Admin_Emails || '',
+        DuitNow_QR_Image_URL: res.settings.DuitNow_QR_Image_URL || '',
+        Announcement_Banner: res.settings.Announcement_Banner || '',
+      });
     } catch (err) {
       setError(
         err instanceof Error ? err.message : 'Gagal memuatkan Pusat Kawalan Admin.',
@@ -112,11 +155,16 @@ export function AdminDashboardPage({
     loadOverview();
   }, [loadOverview]);
 
+  const catalog = useMemo(
+    () => (data?.seriesCatalog && data.seriesCatalog.length > 0 ? data.seriesCatalog : SERIES_CATALOG),
+    [data?.seriesCatalog],
+  );
+
   const filteredStudents = useMemo(() => {
     if (!data?.students) return [];
     const sorted = [...data.students]
       .filter((s) =>
-        seriesFilter === 'all' ? true : resolveStudentSeriesId(s) === seriesFilter,
+        seriesFilter === 'all' ? true : resolveStudentSeriesId(s, catalog) === seriesFilter,
       )
       .sort((a, b) => {
         if (a.Payment_Status === 'Pending' && b.Payment_Status !== 'Pending') return -1;
@@ -125,19 +173,19 @@ export function AdminDashboardPage({
       });
     if (statusFilter === 'All') return sorted;
     return sorted.filter((s) => s.Payment_Status === statusFilter);
-  }, [data, seriesFilter, statusFilter]);
+  }, [data, catalog, seriesFilter, statusFilter]);
 
   const filteredSessions = useMemo(() => {
     if (!data?.sessions) return [];
     if (seriesFilter === 'all') return data.sessions;
-    return data.sessions.filter((s) => isSessionInSeries(seriesFilter, s.Session_No));
-  }, [data, seriesFilter]);
+    return data.sessions.filter((s) => isSessionInSeries(seriesFilter, s.Session_No, catalog));
+  }, [data, catalog, seriesFilter]);
 
   const filteredAttendance = useMemo(() => {
     if (!data?.attendance) return [];
     return [...data.attendance]
       .filter((a) => {
-        if (seriesFilter !== 'all' && !isSessionInSeries(seriesFilter, Number(a.Session_No))) {
+        if (seriesFilter !== 'all' && !isSessionInSeries(seriesFilter, Number(a.Session_No), catalog)) {
           return false;
         }
         if (
@@ -155,7 +203,7 @@ export function AdminDashboardPage({
         return true;
       })
       .sort((a, b) => b.Timestamp.localeCompare(a.Timestamp));
-  }, [data, seriesFilter, attendanceSessionFilter, attendanceTypeFilter]);
+  }, [data, catalog, seriesFilter, attendanceSessionFilter, attendanceTypeFilter]);
 
   const handleApproveStudent = async (studentId: string) => {
     if (!token) return;
@@ -233,6 +281,8 @@ export function AdminDashboardPage({
     try {
       await adminUpdateSession(token, {
         sessionNo,
+        Chapter: draft.Chapter,
+        Topic_Title: draft.Topic_Title,
         Date: draft.Date,
         Time_Slot: draft.Time_Slot,
         Meet_URL: draft.Meet_URL,
@@ -245,8 +295,139 @@ export function AdminDashboardPage({
       });
       showToast(`Sesi ${sessionNo} berjaya dikemas kini dalam Google Sheets.`, 'success');
       await loadOverview();
+      onSettingsUpdated?.();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Gagal menyimpan sesi.', 'error');
+    } finally {
+      setSavingSessionNo(null);
+    }
+  };
+
+  const openNewSeriesModal = () => {
+    setEditingSeriesId(null);
+    setSeriesForm({
+      code: `SIRI 0${catalog.length + 1}`,
+      title: '',
+      shortTitle: '',
+      subtitle: '',
+      targetAudience: 'Pelajar Kimia Tingkatan 4 & 5',
+      status: 'open',
+      sessionCount: 6,
+      timeSlot: '8:30 PM – 10:00 PM',
+    });
+    setSeriesModalOpen(true);
+  };
+
+  const openEditSeriesModal = (series: SeriesDefinition) => {
+    setEditingSeriesId(series.id);
+    setSeriesForm({
+      code: series.code,
+      title: series.title,
+      shortTitle: series.shortTitle,
+      subtitle: series.subtitle,
+      targetAudience: series.targetAudience,
+      status: series.status,
+      sessionCount: series.sessionCount,
+      timeSlot: series.timeSlot,
+    });
+    setSeriesModalOpen(true);
+  };
+
+  const handleSaveSeriesForm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) return;
+    setSavingSeries(true);
+    try {
+      await adminSaveSeries(token, {
+        ...(editingSeriesId ? { id: editingSeriesId } : {}),
+        code: seriesForm.code,
+        title: seriesForm.title,
+        shortTitle: seriesForm.shortTitle || seriesForm.title,
+        subtitle: seriesForm.subtitle,
+        targetAudience: seriesForm.targetAudience,
+        status: seriesForm.status,
+        sessionCount: Number(seriesForm.sessionCount) || 1,
+        timeSlot: seriesForm.timeSlot,
+      });
+      showToast(
+        editingSeriesId ? 'Siri berjaya dikemas kini.' : 'Siri baharu berjaya ditambah.',
+        'success',
+      );
+      setSeriesModalOpen(false);
+      await loadOverview();
+      onSettingsUpdated?.();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal menyimpan siri.', 'error');
+    } finally {
+      setSavingSeries(false);
+    }
+  };
+
+  const handleDeleteSeriesClick = async (series: SeriesDefinition) => {
+    if (!token) return;
+    if (
+      !window.confirm(
+        `Padam ${series.code} (${series.title})? Sesi di dalam siri ini juga akan dipadam daripada paparan.`,
+      )
+    ) {
+      return;
+    }
+    try {
+      await adminDeleteSeries(token, series.id, true);
+      if (seriesFilter === series.id) setSeriesFilter('all');
+      showToast(`${series.code} berjaya dipadam.`, 'success');
+      await loadOverview();
+      onSettingsUpdated?.();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal memadam siri.', 'error');
+    }
+  };
+
+  const openNewSessionModal = () => {
+    const defaultSeriesId =
+      seriesFilter !== 'all' ? seriesFilter : catalog[0]?.id || 'siri-persediaan-f4-f5';
+    const targetSeries = getSeriesById(defaultSeriesId, catalog);
+    setNewSessionForm({
+      seriesId: defaultSeriesId,
+      Chapter: '',
+      Topic_Title: '',
+      Date: '',
+      Time_Slot: targetSeries?.timeSlot || '8:30 PM – 10:00 PM',
+      Meet_URL: '',
+    });
+    setSessionModalOpen(true);
+  };
+
+  const handleCreateSessionForm = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token) return;
+    setCreatingSession(true);
+    try {
+      const res = await adminCreateSession(token, newSessionForm);
+      showToast(`Sesi ${res.session.Session_No} berjaya ditambah.`, 'success');
+      setSessionModalOpen(false);
+      await loadOverview();
+      onSettingsUpdated?.();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal menambah sesi.', 'error');
+    } finally {
+      setCreatingSession(false);
+    }
+  };
+
+  const handleDeleteSessionClick = async (sessionNo: number) => {
+    if (!token) return;
+    if (!window.confirm(`Padam Sesi ${sessionNo} secara kekal daripada Google Sheets?`)) {
+      return;
+    }
+    setSavingSessionNo(sessionNo);
+    try {
+      await adminDeleteSession(token, sessionNo);
+      showToast(`Sesi ${sessionNo} berjaya dipadam.`, 'success');
+      await loadOverview();
+      onSettingsUpdated?.();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal memadam sesi.', 'error');
     } finally {
       setSavingSessionNo(null);
     }
@@ -587,7 +768,7 @@ export function AdminDashboardPage({
         >
           Semua Siri
         </button>
-        {SERIES_CATALOG.map((series) => (
+        {catalog.map((series) => (
           <button
             key={series.id}
             type="button"
@@ -685,7 +866,7 @@ export function AdminDashboardPage({
               </thead>
               <tbody className="divide-y divide-slate-200/70">
                 {filteredStudents.map((student) => {
-                  const studentSeries = getSeriesById(resolveStudentSeriesId(student));
+                  const studentSeries = getSeriesById(resolveStudentSeriesId(student, catalog), catalog);
                   return (
                   <tr key={student.Student_ID} className="hover:bg-slate-50/70">
                     <td className="py-3.5 pr-4">
@@ -854,11 +1035,110 @@ export function AdminDashboardPage({
             </div>
           </form>
 
+          {/* Pengurusan Siri Pembelajaran (Tambah, Edit & Buang) */}
+          <section className="glass-card p-5 sm:p-6">
+            <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Layers className="h-5 w-5 text-[#2563EB]" />
+                <div>
+                  <h2 className="text-lg font-extrabold text-[#0F172A]">
+                    Pengurusan Siri Pembelajaran
+                  </h2>
+                  <p className="text-xs text-slate-500">
+                    Tambah, sunting status (Dibuka/Akan Datang), atau buang siri terus dari web.
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={openNewSeriesModal}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] px-4 py-2 text-xs font-bold text-white shadow-sm hover:bg-blue-700"
+              >
+                <Plus className="h-3.5 w-3.5" />
+                Tambah Siri Baharu
+              </button>
+            </div>
+
+            <div className="grid gap-3 md:grid-cols-2">
+              {catalog.map((series) => (
+                <div
+                  key={series.id}
+                  className="flex flex-col justify-between rounded-2xl border border-slate-200/90 bg-white/85 p-4 shadow-xs"
+                >
+                  <div>
+                    <div className="flex flex-wrap items-center justify-between gap-2">
+                      <span className="rounded-lg bg-[#0F172A] px-2.5 py-0.5 font-mono text-xs font-extrabold text-[#F59E0B]">
+                        {series.code}
+                      </span>
+                      <span
+                        className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${
+                          series.status === 'open'
+                            ? 'bg-emerald-100 text-emerald-700'
+                            : 'bg-amber-100 text-amber-800'
+                        }`}
+                      >
+                        {series.status === 'open' ? 'Dibuka' : 'Akan Datang'}
+                      </span>
+                    </div>
+                    <h3 className="mt-2 text-sm font-extrabold text-[#0F172A]">
+                      {series.title}
+                    </h3>
+                    <p className="mt-0.5 text-xs text-slate-600">{series.subtitle}</p>
+                    <p className="mt-2 font-mono text-[11px] text-slate-500">
+                      {series.sessionNos.length} Sesi • {series.timeSlot}
+                    </p>
+                  </div>
+
+                  <div className="mt-3 flex justify-end gap-2 border-t border-slate-100 pt-3">
+                    <button
+                      type="button"
+                      onClick={() => openEditSeriesModal(series)}
+                      className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-3 py-1.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                    >
+                      <Edit3 className="h-3.5 w-3.5" />
+                      Edit Siri
+                    </button>
+                    {catalog.length > 1 && (
+                      <button
+                        type="button"
+                        onClick={() => handleDeleteSeriesClick(series)}
+                        className="inline-flex items-center gap-1 rounded-xl border border-red-200 bg-red-50 px-3 py-1.5 text-xs font-bold text-[#DC2626] hover:bg-red-100"
+                      >
+                        <Trash2 className="h-3.5 w-3.5" />
+                        Buang
+                      </button>
+                    )}
+                  </div>
+                </div>
+              ))}
+            </div>
+          </section>
+
+          {/* Header Bar Pengurusan Sesi */}
+          <div className="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 className="text-lg font-extrabold text-[#0F172A]">
+                Pengurusan Sesi &amp; Pautan ({filteredSessions.length} Sesi)
+              </h2>
+              <p className="text-xs text-slate-500">
+                Tambah sesi baharu, sunting tajuk/bab, pautan Meet, PDF atau padam sesi.
+              </p>
+            </div>
+            <button
+              type="button"
+              onClick={openNewSessionModal}
+              className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F172A] px-4 py-2 text-xs font-bold text-white hover:bg-slate-800"
+            >
+              <Plus className="h-3.5 w-3.5" />
+              Tambah Sesi Baharu
+            </button>
+          </div>
+
           {/* Sessions Link Manager */}
           <div className="grid gap-4 lg:grid-cols-2">
             {filteredSessions.map((session) => {
               const draft = sessionDrafts[session.Session_No] || session;
-              const sessionSeries = getSeriesForSession(session.Session_No);
+              const sessionSeries = getSeriesForSession(session.Session_No, catalog);
               return (
                 <div key={session.Session_No} className="glass-card p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
@@ -1028,6 +1308,39 @@ export function AdminDashboardPage({
                     </div>
                     <div className="sm:col-span-2">
                       <label className="mb-1 block text-[11px] font-bold text-slate-600">
+                        Bab / Topik Ringkas
+                      </label>
+                      <div className="grid gap-2 sm:grid-cols-3">
+                        <input
+                          type="text"
+                          value={draft.Chapter}
+                          onChange={(e) =>
+                            handleSessionFieldChange(
+                              session.Session_No,
+                              'Chapter',
+                              e.target.value,
+                            )
+                          }
+                          placeholder="Bab 2.1"
+                          className="glass-input w-full rounded-xl px-3 py-1.5 text-xs"
+                        />
+                        <input
+                          type="text"
+                          value={draft.Topic_Title}
+                          onChange={(e) =>
+                            handleSessionFieldChange(
+                              session.Session_No,
+                              'Topic_Title',
+                              e.target.value,
+                            )
+                          }
+                          placeholder="Tajuk Sesi"
+                          className="glass-input w-full rounded-xl px-3 py-1.5 text-xs sm:col-span-2"
+                        />
+                      </div>
+                    </div>
+                    <div className="sm:col-span-2">
+                      <label className="mb-1 block text-[11px] font-bold text-slate-600">
                         URL Rakaman Google Drive
                       </label>
                       <input
@@ -1046,7 +1359,16 @@ export function AdminDashboardPage({
                     </div>
                   </div>
 
-                  <div className="mt-4 flex justify-end">
+                  <div className="mt-4 flex flex-wrap items-center justify-between gap-2">
+                    <button
+                      type="button"
+                      disabled={savingSessionNo === session.Session_No}
+                      onClick={() => handleDeleteSessionClick(session.Session_No)}
+                      className="inline-flex items-center gap-1.5 rounded-xl border border-red-200 bg-red-50 px-3 py-2 text-xs font-bold text-[#DC2626] hover:bg-red-100 disabled:opacity-60"
+                    >
+                      <Trash2 className="h-3.5 w-3.5" />
+                      Buang Sesi
+                    </button>
                     <button
                       type="button"
                       disabled={savingSessionNo === session.Session_No}
@@ -1184,7 +1506,7 @@ export function AdminDashboardPage({
             <div className="mt-4 grid grid-cols-3 gap-2">
               {data.sessions
                 .filter((s) =>
-                  isSessionInSeries(resolveStudentSeriesId(editingStudent), s.Session_No),
+                  isSessionInSeries(resolveStudentSeriesId(editingStudent, catalog), s.Session_No, catalog),
                 )
                 .map((s) => {
                 const n = s.Session_No;
@@ -1230,6 +1552,244 @@ export function AdminDashboardPage({
               </button>
             </div>
           </div>
+        </div>
+      )}
+
+      {/* Modal: Tambah / Edit Siri */}
+      {seriesModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+          <form onSubmit={handleSaveSeriesForm} className="glass-card relative w-full max-w-lg p-6">
+            <button
+              type="button"
+              onClick={() => setSeriesModalOpen(false)}
+              className="absolute right-4 top-4 rounded-full p-1.5 text-slate-500 hover:bg-slate-100"
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            <h3 className="text-lg font-extrabold text-[#0F172A]">
+              {editingSeriesId ? 'Edit Maklumat Siri' : 'Tambah Siri Pembelajaran Baharu'}
+            </h3>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Perubahan akan terus disimpan dalam Google Sheets &amp; dipaparkan di laman utama.
+            </p>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700">Kod Siri *</label>
+                <input
+                  type="text"
+                  required
+                  value={seriesForm.code}
+                  onChange={(e) => setSeriesForm((p) => ({ ...p, code: e.target.value }))}
+                  placeholder="SIRI 03"
+                  className="glass-input w-full rounded-xl px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700">Status</label>
+                <select
+                  value={seriesForm.status}
+                  onChange={(e) =>
+                    setSeriesForm((p) => ({
+                      ...p,
+                      status: e.target.value as 'open' | 'coming_soon',
+                    }))
+                  }
+                  className="glass-input w-full rounded-xl px-3 py-2 text-sm"
+                >
+                  <option value="open">Dibuka (Pendaftaran Aktif)</option>
+                  <option value="coming_soon">Akan Datang</option>
+                </select>
+              </div>
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-bold text-slate-700">Tajuk Siri *</label>
+                <input
+                  type="text"
+                  required
+                  value={seriesForm.title}
+                  onChange={(e) => setSeriesForm((p) => ({ ...p, title: e.target.value }))}
+                  placeholder="Contoh: Siri Asid, Bes & Garam"
+                  className="glass-input w-full rounded-xl px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-bold text-slate-700">Penerangan Ringkas</label>
+                <input
+                  type="text"
+                  value={seriesForm.subtitle}
+                  onChange={(e) => setSeriesForm((p) => ({ ...p, subtitle: e.target.value }))}
+                  placeholder="Tingkatan 4: Bab 6 & Bab 7"
+                  className="glass-input w-full rounded-xl px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700">Sasaran Pelajar</label>
+                <input
+                  type="text"
+                  value={seriesForm.targetAudience}
+                  onChange={(e) =>
+                    setSeriesForm((p) => ({ ...p, targetAudience: e.target.value }))
+                  }
+                  className="glass-input w-full rounded-xl px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700">Slot Masa</label>
+                <input
+                  type="text"
+                  value={seriesForm.timeSlot}
+                  onChange={(e) => setSeriesForm((p) => ({ ...p, timeSlot: e.target.value }))}
+                  className="glass-input w-full rounded-xl px-3 py-2 text-sm"
+                />
+              </div>
+              {!editingSeriesId && (
+                <div>
+                  <label className="mb-1 block text-xs font-bold text-slate-700">
+                    Bilangan Sesi Dijangka
+                  </label>
+                  <input
+                    type="number"
+                    min={1}
+                    max={20}
+                    value={seriesForm.sessionCount}
+                    onChange={(e) =>
+                      setSeriesForm((p) => ({ ...p, sessionCount: Number(e.target.value) || 1 }))
+                    }
+                    className="glass-input w-full rounded-xl px-3 py-2 text-sm"
+                  />
+                </div>
+              )}
+            </div>
+
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setSeriesModalOpen(false)}
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={savingSeries}
+                className="rounded-xl bg-[#2563EB] px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60"
+              >
+                {savingSeries ? 'Menyimpan...' : editingSeriesId ? 'Simpan Siri' : 'Tambah Siri'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Tambah Sesi Baharu */}
+      {sessionModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+          <form onSubmit={handleCreateSessionForm} className="glass-card relative w-full max-w-lg p-6">
+            <button
+              type="button"
+              onClick={() => setSessionModalOpen(false)}
+              className="absolute right-4 top-4 rounded-full p-1.5 text-slate-500 hover:bg-slate-100"
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            <h3 className="text-lg font-extrabold text-[#0F172A]">Tambah Sesi Baharu</h3>
+            <p className="mt-0.5 text-xs text-slate-500">
+              Nombor sesi akan dijana secara automatik di dalam siri yang dipilih.
+            </p>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-bold text-slate-700">Pilih Siri *</label>
+                <select
+                  value={newSessionForm.seriesId}
+                  onChange={(e) =>
+                    setNewSessionForm((p) => ({ ...p, seriesId: e.target.value }))
+                  }
+                  className="glass-input w-full rounded-xl px-3 py-2 text-sm"
+                >
+                  {catalog.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.code} — {s.title}
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700">Bab *</label>
+                <input
+                  type="text"
+                  required
+                  value={newSessionForm.Chapter}
+                  onChange={(e) => setNewSessionForm((p) => ({ ...p, Chapter: e.target.value }))}
+                  placeholder="Contoh: Bab 4.1"
+                  className="glass-input w-full rounded-xl px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700">Tarikh</label>
+                <input
+                  type="text"
+                  value={newSessionForm.Date}
+                  onChange={(e) => setNewSessionForm((p) => ({ ...p, Date: e.target.value }))}
+                  placeholder="Contoh: 28 Dis 2026"
+                  className="glass-input w-full rounded-xl px-3 py-2 text-sm"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-bold text-slate-700">Tajuk Topik *</label>
+                <input
+                  type="text"
+                  required
+                  value={newSessionForm.Topic_Title}
+                  onChange={(e) =>
+                    setNewSessionForm((p) => ({ ...p, Topic_Title: e.target.value }))
+                  }
+                  placeholder="Contoh: Perkembangan Jadual Berkala Unsur"
+                  className="glass-input w-full rounded-xl px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700">Slot Masa</label>
+                <input
+                  type="text"
+                  value={newSessionForm.Time_Slot}
+                  onChange={(e) => setNewSessionForm((p) => ({ ...p, Time_Slot: e.target.value }))}
+                  className="glass-input w-full rounded-xl px-3 py-2 text-sm"
+                />
+              </div>
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  URL Google Meet (Pilihan)
+                </label>
+                <input
+                  type="url"
+                  value={newSessionForm.Meet_URL}
+                  onChange={(e) => setNewSessionForm((p) => ({ ...p, Meet_URL: e.target.value }))}
+                  placeholder="https://meet.google.com/..."
+                  className="glass-input w-full rounded-xl px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setSessionModalOpen(false)}
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={creatingSession}
+                className="rounded-xl bg-[#0F172A] px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-60"
+              >
+                {creatingSession ? 'Menambah...' : 'Tambah Sesi'}
+              </button>
+            </div>
+          </form>
         </div>
       )}
     </main>

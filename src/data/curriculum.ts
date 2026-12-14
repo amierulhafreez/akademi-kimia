@@ -163,21 +163,6 @@ export const PACKAGE_OPTIONS: PackageOption[] = [
 
 export const SERIES_CATALOG: SeriesDefinition[] = [
   {
-    id: 'siri-khas-ujian',
-    code: 'SIRI KHAS',
-    title: 'Siri Khas: Sesi Khas & Ujian Lengkap Sistem',
-    shortTitle: 'Siri Khas',
-    subtitle:
-      '1 Sesi Khas berstruktur (1 jam 30 minit) untuk kelas pecutan khas & pengesahan aliran pembayaran, kelas LIVE dan muat turun modul.',
-    targetAudience: 'Semua Pelajar Kimia KSSM (Sesi Khas Terbuka)',
-    basePricePerClassRM: BASE_CLASS_PRICE_RM,
-    status: 'open',
-    sessionCount: 1,
-    sessionNos: [99],
-    timeSlot: '8:30 PM – 10:00 PM',
-    certificateSubtitle: 'Sesi Pecutan Kimia KSSM Bersama Cikgu Hafreez',
-  },
-  {
     id: 'siri-persediaan-f4-f5',
     code: 'SIRI 01',
     title: 'Siri Persediaan Tingkatan 4 & Ulangkaji Tingkatan 5',
@@ -235,52 +220,6 @@ export const SERIES_CATALOG: SeriesDefinition[] = [
         code: 'SESI 06',
         chapter: 'Bab 5.5–5.7',
         title: 'Ikatan Datif, Ikatan Logam & Sifat Sebatian Ion vs Kovalen',
-      },
-    ],
-  },
-  {
-    id: 'siri-asid-garam-kadar',
-    code: 'SIRI 03',
-    title: 'Siri Asid, Bes, Garam & Kadar Tindak Balas',
-    shortTitle: 'Asid, Garam & Kadar',
-    subtitle: 'Tingkatan 4: Bab 6 (Asid, Bes & Garam) & Bab 7 (Kadar Tindak Balas)',
-    targetAudience: 'Pelajar Tingkatan 4 & Calon SPM Tingkatan 5',
-    basePricePerClassRM: BASE_CLASS_PRICE_RM,
-    status: 'coming_soon',
-    sessionCount: 8,
-    sessionNos: [201, 202, 203, 204, 205, 206, 207, 208],
-    timeSlot: '8:30 PM – 10:00 PM',
-    certificateSubtitle: 'Bengkel Intensif Kimia KSSM (Bab 6 & Bab 7)',
-    previewTopics: [
-      {
-        code: 'SESI 01',
-        chapter: 'Bab 6.1–6.2',
-        title: 'Peranan Air dalam Asid & Alkali serta Skala pH',
-      },
-      {
-        code: 'SESI 02',
-        chapter: 'Bab 6.3–6.4',
-        title: 'Kekuatan Asid/Alkali, Kemolaran & Pencairan Larutan',
-      },
-      {
-        code: 'SESI 03',
-        chapter: 'Bab 6.7',
-        title: 'Peneutralan, Pentitratan & Pengiraan Stoikiometri Larutan',
-      },
-      {
-        code: 'SESI 04',
-        chapter: 'Bab 6.8–6.10',
-        title: 'Penyediaan Garam Terlarut, Tak Terlarut & Analisis Kualitatif Garam',
-      },
-      {
-        code: 'SESI 05',
-        chapter: 'Bab 7.1–7.2',
-        title: 'Penentuan Kadar Tindak Balas Purata & Serta-Merta (Graf)',
-      },
-      {
-        code: 'SESI 06',
-        chapter: 'Bab 7.3–7.4',
-        title: 'Faktor Mempengaruhi Kadar & Teori Perlanggaran Berkesan',
       },
     ],
   },
@@ -384,33 +323,48 @@ export function calculateStudentFeeRM(
   return count * BASE_CLASS_PRICE_RM;
 }
 
-export function getSeriesById(seriesId?: string | null): SeriesDefinition {
-  return SERIES_CATALOG.find((s) => s.id === seriesId) || SERIES_CATALOG[0];
+export function getSeriesById(
+  seriesId?: string | null,
+  catalog: SeriesDefinition[] = SERIES_CATALOG,
+): SeriesDefinition {
+  const list = catalog.length > 0 ? catalog : SERIES_CATALOG;
+  return list.find((s) => s.id === seriesId) || list[0];
 }
 
-export function getSeriesForSession(sessionNo: number): SeriesDefinition | undefined {
+export function getSeriesForSession(
+  sessionNo: number,
+  catalog: SeriesDefinition[] = SERIES_CATALOG,
+): SeriesDefinition | undefined {
   const n = Number(sessionNo);
-  return SERIES_CATALOG.find((s) => s.sessionNos.includes(n));
+  return catalog.find((s) => s.sessionNos.includes(n));
 }
 
-export function isSessionInSeries(seriesId: string, sessionNo: number): boolean {
-  const series = SERIES_CATALOG.find((s) => s.id === seriesId);
+export function isSessionInSeries(
+  seriesId: string,
+  sessionNo: number,
+  catalog: SeriesDefinition[] = SERIES_CATALOG,
+): boolean {
+  const series = catalog.find((s) => s.id === seriesId);
   if (!series) return false;
   return series.sessionNos.includes(Number(sessionNo));
 }
 
-export function resolveStudentSeriesId(student?: {
-  Series_ID?: string;
-  Selected_Package?: string;
-  Unlocked_Sessions?: string;
-} | null): string {
-  if (!student) return SERIES_CATALOG[0].id;
-  if (student.Series_ID && SERIES_CATALOG.some((s) => s.id === student.Series_ID)) {
+export function resolveStudentSeriesId(
+  student?: {
+    Series_ID?: string;
+    Selected_Package?: string;
+    Unlocked_Sessions?: string;
+  } | null,
+  catalog: SeriesDefinition[] = SERIES_CATALOG,
+): string {
+  const list = catalog.length > 0 ? catalog : SERIES_CATALOG;
+  if (!student) return list[0].id;
+  if (student.Series_ID && list.some((s) => s.id === student.Series_ID)) {
     return student.Series_ID;
   }
   const unlocked = parseUnlockedList(student.Unlocked_Sessions || '');
   if (unlocked.length > 0) {
-    const matchedBySession = SERIES_CATALOG.find((s) =>
+    const matchedBySession = list.find((s) =>
       unlocked.some((n) => s.sessionNos.includes(n)),
     );
     if (matchedBySession) return matchedBySession.id;
@@ -419,11 +373,11 @@ export function resolveStudentSeriesId(student?: {
   if (pkg.includes('siri khas') || pkg.includes('sesi khas')) {
     return 'siri-khas-ujian';
   }
-  const matchedByCodeOrTitle = SERIES_CATALOG.find(
+  const matchedByCodeOrTitle = list.find(
     (s) =>
       pkg.includes(s.code.toLowerCase()) ||
       pkg.includes(s.shortTitle.toLowerCase()) ||
       pkg.includes(s.title.toLowerCase()),
   );
-  return matchedByCodeOrTitle ? matchedByCodeOrTitle.id : SERIES_CATALOG[0].id;
+  return matchedByCodeOrTitle ? matchedByCodeOrTitle.id : list[0].id;
 }
