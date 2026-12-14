@@ -539,7 +539,7 @@ export function AdminDashboardPage({
                   />
                 </div>
                 <span className="mt-1.5 font-mono text-[11px] font-bold text-slate-700">
-                  S{stat.sessionNo}
+                  {stat.sessionNo === 99 ? 'KHAS' : `S${stat.sessionNo}`}
                 </span>
                 <span className="text-[10px] text-slate-500">
                   {stat.liveCount}/{stat.recordingCount}
@@ -804,7 +804,8 @@ export function AdminDashboardPage({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <span className="font-mono text-xs font-extrabold text-[#2563EB]">
-                        SESI {session.Session_No} • {session.Chapter}
+                        {session.Session_No === 99 ? 'SESI KHAS' : `SESI ${session.Session_No}`} •{' '}
+                        {session.Chapter}
                       </span>
                       <h3 className="text-base font-extrabold text-[#0F172A]">
                         {session.Topic_Title}
@@ -1021,7 +1022,7 @@ export function AdminDashboardPage({
                 <option value="all">Semua Sesi (1–{data.sessions.length})</option>
                 {data.sessions.map((s) => (
                   <option key={s.Session_No} value={String(s.Session_No)}>
-                    Sesi {s.Session_No}
+                    {s.Session_No === 99 ? 'Sesi Khas' : `Sesi ${s.Session_No}`}
                   </option>
                 ))}
               </select>
@@ -1134,7 +1135,7 @@ export function AdminDashboardPage({
                         : 'border border-slate-200 bg-white text-slate-600'
                     }`}
                   >
-                    Sesi {n}
+                    {n === 99 ? 'Sesi Khas' : `Sesi ${n}`}
                   </button>
                 );
               })}

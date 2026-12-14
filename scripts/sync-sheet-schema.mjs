@@ -21,15 +21,16 @@ async function main() {
   const sheets = google.sheets({ version: 'v4', auth });
   const spreadsheetId = process.env.GOOGLE_SHEET_ID;
 
-  // 1. Read existing Sessions rows so we preserve any Meet_URL / PDF / Recording URLs already entered for Sesi 1-6
+  // 1. Read existing Sessions rows so we preserve any Meet_URL / PDF / Recording URLs already entered
   const existingSessionsRes = await sheets.spreadsheets.values.get({
     spreadsheetId,
-    range: 'Sessions!A2:L11',
+    range: 'Sessions!A2:L15',
   });
   const existingRows = existingSessionsRes.data.values || [];
+  const existingByNo = new Map(existingRows.map((r) => [Number(r[0]), r]));
 
-  const sessionRows = INITIAL_SESSIONS.map((s, idx) => {
-    const prev = existingRows[idx] || [];
+  const sessionRows = INITIAL_SESSIONS.map((s) => {
+    const prev = existingByNo.get(Number(s.Session_No)) || [];
     const meetUrl = prev[5] || '';
     const worksheetUrl = prev[6] || '';
     const answerUrl = prev[7] || '';
@@ -52,20 +53,20 @@ async function main() {
     ];
   });
 
-  // Update Sessions header + 6 rows
+  // Update Sessions header + 7 rows (Sesi 1..6 + Sesi 99 Sesi Khas)
   await sheets.spreadsheets.values.update({
     spreadsheetId,
-    range: 'Sessions!A1:L7',
+    range: `Sessions!A1:L${sessionRows.length + 1}`,
     valueInputOption: 'USER_ENTERED',
     requestBody: {
       values: [SHEET_HEADERS.Sessions, ...sessionRows],
     },
   });
 
-  // Clear stale rows 8..11
+  // Clear any stale rows after our synced rows
   await sheets.spreadsheets.values.clear({
     spreadsheetId,
-    range: 'Sessions!A8:L15',
+    range: `Sessions!A${sessionRows.length + 2}:L20`,
   });
 
   // 2. Ensure Settings has Visitor_Count in column D and clean Announcement_Banner

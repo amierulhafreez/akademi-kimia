@@ -85,18 +85,27 @@ export function EnrollmentModal({
     if (prefillName) setFullName(prefillName);
   }, [open, initialPackageId, initialSessionNo, prefillEmail, prefillName]);
 
+  const siri1Sessions = useMemo(
+    () => sessions.filter((s) => s.Session_No >= 1 && s.Session_No <= 6),
+    [sessions],
+  );
+  const siriKhasSession = useMemo(
+    () => sessions.find((s) => s.Session_No === 99),
+    [sessions],
+  );
+
   const activePackage = useMemo(
     () => PACKAGE_OPTIONS.find((p) => p.id === packageId) || PACKAGE_OPTIONS[0],
     [packageId],
   );
 
   const selectedSessions = useMemo(() => {
-    if (isSiriKhas) return [1];
+    if (isSiriKhas) return [99];
     if (packageId === 'custom') return customSessions;
     return activePackage.defaultSessions;
   }, [isSiriKhas, packageId, customSessions, activePackage]);
 
-  const seriesSessionCount = isSiriKhas ? 1 : sessions.length || 6;
+  const seriesSessionCount = isSiriKhas ? 1 : siri1Sessions.length || 6;
 
   const totalPriceRM = useMemo(() => {
     if (isSiriKhas) return BASE_CLASS_PRICE_RM;
@@ -308,12 +317,12 @@ export function EnrollmentModal({
                       SESI KHAS • 1 JAM 30 MINIT
                     </span>
                     <p className="mt-1.5 text-sm font-extrabold text-[#0F172A]">
-                      {sessions[0]?.Topic_Title ||
-                        'Konsep Jirim, Lengkung Pemanasan/Penyejukan & Model Atom'}
+                      {siriKhasSession?.Topic_Title ||
+                        'Sesi Khas Pecutan & Ujian Sistem Akademi Kimia'}
                     </p>
                     <p className="mt-0.5 text-xs text-slate-600">
-                      {sessions[0]?.Date || '14 Dis 2026'} •{' '}
-                      {sessions[0]?.Time_Slot || '8:30 PM – 10:00 PM'}
+                      {siriKhasSession?.Date || '14 Dis 2026'} •{' '}
+                      {siriKhasSession?.Time_Slot || '8:30 PM – 10:00 PM'}
                     </p>
                   </div>
                   <span className="shrink-0 rounded-lg bg-[#0F172A] px-3 py-1.5 font-mono text-sm font-extrabold text-[#F59E0B]">
@@ -370,7 +379,7 @@ export function EnrollmentModal({
                         </span>
                       </div>
                       <div className="grid gap-1.5 sm:grid-cols-2">
-                        {sessions.map((s) => {
+                        {siri1Sessions.map((s) => {
                           const checked = customSessions.includes(s.Session_No);
                           return (
                             <button

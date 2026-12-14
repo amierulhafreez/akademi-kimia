@@ -382,7 +382,7 @@ export function parseUnlockedList(raw: string): number[] {
       raw
         .split(',')
         .map((x) => Number(x.trim()))
-        .filter((n) => Number.isInteger(n) && n >= 1 && n <= 20),
+        .filter((n) => Number.isInteger(n) && n >= 1 && n <= 999),
     ),
   ).sort((a, b) => a - b);
 }
@@ -408,6 +408,9 @@ export function calculateStudentFeeRM(
 ): number {
   const count = parseUnlockedList(unlockedSessions).length;
   const pkg = (selectedPackage || '').toLowerCase();
+  if (pkg.includes('siri khas') || pkg.includes('sesi khas')) {
+    return (count || 1) * BASE_CLASS_PRICE_RM;
+  }
   if (pkg.includes('penuh') || (totalSeriesSessions > 0 && count >= totalSeriesSessions)) {
     const effective = count || totalSeriesSessions;
     return getFullSeriesPricing(effective).discountedRM;

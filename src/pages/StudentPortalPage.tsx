@@ -383,7 +383,10 @@ export function StudentPortalPage({
                     </span>
                   )}
                   <span className="rounded-full bg-white/10 px-3 py-1 font-mono text-xs font-bold text-[#F59E0B]">
-                    SESI {nextLiveSession.Session_No} • {nextLiveSession.Chapter}
+                    {nextLiveSession.Session_No === 99
+                      ? 'SESI KHAS'
+                      : `SESI ${nextLiveSession.Session_No}`}{' '}
+                    • {nextLiveSession.Chapter}
                   </span>
                 </div>
 
@@ -536,7 +539,9 @@ export function StudentPortalPage({
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div className="flex items-center gap-2">
                       <span className="rounded-lg bg-[#0F172A] px-2.5 py-1 font-mono text-xs font-bold text-white">
-                        SESI {String(session.Session_No).padStart(2, '0')}
+                        {session.Session_No === 99
+                          ? 'SESI KHAS'
+                          : `SESI ${String(session.Session_No).padStart(2, '0')}`}
                       </span>
                       <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-bold text-[#2563EB]">
                         {session.Chapter}

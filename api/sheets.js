@@ -13,7 +13,7 @@ import {
   parseUnlockedSessions,
   formatUnlockedSessions,
 } from './_lib/googleClient.js';
-import { calculatePackagePrice } from './_lib/mockStore.js';
+import { calculatePackagePrice, isSessionInStudentSeries } from './_lib/mockStore.js';
 import {
   verifyUserFromRequest,
   verifyGoogleIdToken,
@@ -108,12 +108,21 @@ export default async function handler(req, res) {
 
         const unlockedSet = new Set(
           student && student.Payment_Status === 'Active'
-            ? parseUnlockedSessions(student.Unlocked_Sessions)
+            ? parseUnlockedSessions(student.Unlocked_Sessions).filter((n) =>
+                isSessionInStudentSeries(student, n),
+              )
             : [],
         );
 
+        const visibleSessions = student
+          ? sessions.filter((s) => isSessionInStudentSeries(student, Number(s.Session_No)))
+          : [];
+
+        const visibleSet = new Set(visibleSessions.map((s) => Number(s.Session_No)));
         const studentAttendance = attendance.filter(
-          (a) => String(a.Student_Gmail || '').trim().toLowerCase() === user.email,
+          (a) =>
+            String(a.Student_Gmail || '').trim().toLowerCase() === user.email &&
+            visibleSet.has(Number(a.Session_No)),
         );
 
         return res.status(200).json({
@@ -126,7 +135,7 @@ export default async function handler(req, res) {
             Announcement_Banner: settings.Announcement_Banner || '',
           },
           attendance: studentAttendance,
-          sessions: sessions.map((s) =>
+          sessions: visibleSessions.map((s) =>
             sanitizeStudentSession(s, unlockedSet.has(Number(s.Session_No))),
           ),
         });
@@ -154,7 +163,8 @@ export default async function handler(req, res) {
         const pendingStudents = students.filter((s) => s.Payment_Status === 'Pending');
         const rejectedStudents = students.filter((s) => s.Payment_Status === 'Rejected');
 
-        const seriesSessionCount = sessions.length || 6;
+        const seriesSessionCount =
+          sessions.filter((s) => Number(s.Session_No) >= 1 && Number(s.Session_No) <= 6).length || 6;
         const totalRevenueRM =
           Math.round(
             activeStudents.reduce(
@@ -353,7 +363,7 @@ export default async function handler(req, res) {
         }
 
         const sessionNo = Number(body.sessionNo);
-        if (!Number.isInteger(sessionNo) || sessionNo < 1 || sessionNo > 20) {
+        if (!Number.isInteger(sessionNo) || sessionNo < 1 || sessionNo > 999) {
           return res.status(400).json({ error: 'Nombor sesi tidak sah.' });
         }
 
@@ -379,6 +389,11 @@ export default async function handler(req, res) {
             return res
               .status(403)
               .json({ error: 'Akses kelas hanya untuk pelajar berstatus Aktif.' });
+          }
+          if (!isSessionInStudentSeries(student, sessionNo)) {
+            return res
+              .status(403)
+              .json({ error: 'Sesi ini bukan sebahagian daripada siri yang anda daftarkan.' });
           }
           const unlocked = parseUnlockedSessions(student.Unlocked_Sessions);
           if (!unlocked.includes(sessionNo)) {
@@ -426,7 +441,7 @@ export default async function handler(req, res) {
         }
 
         const sessionNo = Number(body.sessionNo);
-        if (!Number.isInteger(sessionNo) || sessionNo < 1 || sessionNo > 20) {
+        if (!Number.isInteger(sessionNo) || sessionNo < 1 || sessionNo > 999) {
           return res.status(400).json({ error: 'Nombor sesi tidak sah.' });
         }
 
@@ -452,6 +467,11 @@ export default async function handler(req, res) {
             return res
               .status(403)
               .json({ error: 'Akses rakaman hanya untuk pelajar berstatus Aktif.' });
+          }
+          if (!isSessionInStudentSeries(student, sessionNo)) {
+            return res
+              .status(403)
+              .json({ error: 'Sesi ini bukan sebahagian daripada siri yang anda daftarkan.' });
           }
           const unlocked = parseUnlockedSessions(student.Unlocked_Sessions);
           if (!unlocked.includes(sessionNo)) {

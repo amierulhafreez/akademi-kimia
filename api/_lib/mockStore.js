@@ -83,6 +83,20 @@ export const INITIAL_SESSIONS = [
     SimulasiKimia_URL: 'https://simulasikimia.cikguhafreez.my',
     Is_Live_Open: false,
   },
+  {
+    Session_No: 99,
+    Chapter: 'Sesi Khas',
+    Topic_Title: 'Sesi Khas Pecutan & Ujian Sistem Akademi Kimia',
+    Date: '14 Dis 2026',
+    Time_Slot: '8:30 PM – 10:00 PM',
+    Meet_URL: 'https://meet.google.com/aka-kimia-sesi-khas',
+    Worksheet_PDF_URL: '',
+    Answer_PDF_URL: '',
+    Recording_Drive_URL: '',
+    NotaKimia_URL: 'https://notakimia.cikguhafreez.my',
+    SimulasiKimia_URL: 'https://simulasikimia.cikguhafreez.my',
+    Is_Live_Open: false,
+  },
 ];
 
 export const INITIAL_STUDENTS = [
@@ -275,7 +289,7 @@ export function parseUnlockedSessions(raw) {
   if (Array.isArray(raw)) {
     return raw
       .map((n) => Number(n))
-      .filter((n) => Number.isInteger(n) && n >= 1 && n <= 20)
+      .filter((n) => Number.isInteger(n) && n >= 1 && n <= 999)
       .sort((a, b) => a - b);
   }
   if (!raw || typeof raw !== 'string') return [];
@@ -284,7 +298,7 @@ export function parseUnlockedSessions(raw) {
       raw
         .split(',')
         .map((part) => Number(part.trim()))
-        .filter((n) => Number.isInteger(n) && n >= 1 && n <= 20),
+        .filter((n) => Number.isInteger(n) && n >= 1 && n <= 999),
     ),
   ).sort((a, b) => a - b);
 }
@@ -293,9 +307,25 @@ export function formatUnlockedSessions(arrOrStr) {
   return parseUnlockedSessions(arrOrStr).join(',');
 }
 
+export function isSiriKhasStudent(student) {
+  const pkg = String(student?.Selected_Package || '').toLowerCase();
+  return pkg.includes('siri khas') || pkg.includes('sesi khas');
+}
+
+export function isSessionInStudentSeries(student, sessionNo) {
+  const n = Number(sessionNo);
+  if (isSiriKhasStudent(student)) {
+    return n === 99;
+  }
+  return n >= 1 && n <= 6;
+}
+
 export function calculatePackagePrice(selectedPackage, unlockedSessions, totalSeriesSessions = 6) {
   const count = parseUnlockedSessions(unlockedSessions).length;
   const pkg = (selectedPackage || '').toLowerCase();
+  if (pkg.includes('siri khas') || pkg.includes('sesi khas')) {
+    return (count || 1) * 15;
+  }
   if (pkg.includes('penuh') || (totalSeriesSessions > 0 && count >= totalSeriesSessions)) {
     const base = (pkg.includes('penuh') && count === 0 ? totalSeriesSessions : count) * 15;
     return Math.round(base * 0.85 * 100) / 100;

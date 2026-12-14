@@ -57,8 +57,17 @@ export function LandingPage({
     [selectedSeriesId],
   );
 
+  const siri1Sessions = useMemo(
+    () => sessions.filter((s) => s.Session_No >= 1 && s.Session_No <= 6),
+    [sessions],
+  );
+  const siriKhasSession = useMemo(
+    () => sessions.find((s) => s.Session_No === 99),
+    [sessions],
+  );
+
   const openSeries = SERIES_CATALOG[0];
-  const openSeriesCount = sessions.length || openSeries.sessionCount;
+  const openSeriesCount = siri1Sessions.length || openSeries.sessionCount;
   const openSeriesPricing = useMemo(
     () => getFullSeriesPricing(openSeriesCount),
     [openSeriesCount],
@@ -72,26 +81,26 @@ export function LandingPage({
   );
 
   const featuredSession = useMemo(() => {
-    if (!sessions.length) return null;
-    return sessions.find((s) => s.Is_Live_Open) || sessions[0];
-  }, [sessions]);
+    if (!siri1Sessions.length) return null;
+    return siri1Sessions.find((s) => s.Is_Live_Open) || siri1Sessions[0];
+  }, [siri1Sessions]);
 
   const upcomingAfterFeatured = useMemo(() => {
-    if (!sessions.length || !featuredSession) return [];
-    return sessions
+    if (!siri1Sessions.length || !featuredSession) return [];
+    return siri1Sessions
       .filter((s) => s.Session_No > featuredSession.Session_No)
       .slice(0, 2);
-  }, [sessions, featuredSession]);
+  }, [siri1Sessions, featuredSession]);
 
   const filteredSessions = useMemo(() => {
     if (chapterFilter === 'bab2') {
-      return sessions.filter((s) => s.Chapter.startsWith('Bab 2'));
+      return siri1Sessions.filter((s) => s.Chapter.startsWith('Bab 2'));
     }
     if (chapterFilter === 'bab3') {
-      return sessions.filter((s) => s.Chapter.startsWith('Bab 3'));
+      return siri1Sessions.filter((s) => s.Chapter.startsWith('Bab 3'));
     }
-    return sessions;
-  }, [sessions, chapterFilter]);
+    return siri1Sessions;
+  }, [siri1Sessions, chapterFilter]);
 
   const isFeaturedLive = Boolean(featuredSession?.Is_Live_Open);
 
@@ -566,10 +575,10 @@ export function LandingPage({
                       SESI KHAS
                     </span>
                     <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
-                      {sessions[0]?.Chapter || 'Bab 2.1–2.2'}
+                      {siriKhasSession?.Chapter || 'Sesi Khas'}
                     </span>
                   </div>
-                  {sessions[0]?.Is_Live_Open && (
+                  {siriKhasSession?.Is_Live_Open && (
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DC2626] px-2.5 py-0.5 text-[11px] font-extrabold text-white">
                       <span className="live-dot h-1.5 w-1.5 rounded-full bg-white" />
                       SEDANG LIVE
@@ -578,12 +587,12 @@ export function LandingPage({
                 </div>
 
                 <h4 className="mt-3 text-lg font-extrabold text-[#0F172A]">
-                  {sessions[0]?.Topic_Title ||
-                    'Konsep Jirim, Lengkung Pemanasan/Penyejukan & Model Atom'}
+                  {siriKhasSession?.Topic_Title ||
+                    'Sesi Khas Pecutan & Ujian Sistem Akademi Kimia'}
                 </h4>
                 <p className="mt-1 text-xs text-slate-500">
-                  {sessions[0]?.Date || '14 Dis 2026'} •{' '}
-                  {sessions[0]?.Time_Slot || '8:30 PM – 10:00 PM'}
+                  {siriKhasSession?.Date || '14 Dis 2026'} •{' '}
+                  {siriKhasSession?.Time_Slot || '8:30 PM – 10:00 PM'}
                 </p>
 
                 {SIRI_1_LESSON_BLUEPRINTS[1] && (
@@ -623,7 +632,7 @@ export function LandingPage({
                 <div className="mt-5 flex flex-col gap-2.5">
                   <button
                     type="button"
-                    onClick={() => onOpenEnroll('custom', 1, 'siri-khas-ujian')}
+                    onClick={() => onOpenEnroll('custom', 99, 'siri-khas-ujian')}
                     className="w-full rounded-xl bg-[#2563EB] py-3 text-sm font-extrabold text-white shadow-lg shadow-blue-600/30 transition hover:bg-blue-500"
                   >
                     Daftar Sesi Khas &amp; Bayar DuitNow
