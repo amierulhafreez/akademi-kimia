@@ -58,26 +58,25 @@ export function LandingPage({
   );
 
   const siri1Sessions = useMemo(
-    () => sessions.filter((s) => s.Session_No >= 1 && s.Session_No <= 6),
+    () => sessions.filter((s) => SERIES_CATALOG[0].sessionNos.includes(s.Session_No)),
     [sessions],
   );
-  const siriKhasSession = useMemo(
-    () => sessions.find((s) => s.Session_No === 99),
-    [sessions],
+  const activeSeriesSessions = useMemo(
+    () => sessions.filter((s) => activeSeries.sessionNos.includes(s.Session_No)),
+    [sessions, activeSeries],
   );
+  const singleActiveSession = activeSeriesSessions[0];
 
   const openSeries = SERIES_CATALOG[0];
   const openSeriesCount = siri1Sessions.length || openSeries.sessionCount;
+  const activeSeriesCount = activeSeriesSessions.length || activeSeries.sessionCount;
   const openSeriesPricing = useMemo(
     () => getFullSeriesPricing(openSeriesCount),
     [openSeriesCount],
   );
   const activeSeriesPricing = useMemo(
-    () =>
-      getFullSeriesPricing(
-        activeSeries.id === openSeries.id ? openSeriesCount : activeSeries.sessionCount,
-      ),
-    [activeSeries, openSeries.id, openSeriesCount],
+    () => getFullSeriesPricing(activeSeriesCount),
+    [activeSeriesCount],
   );
 
   const featuredSession = useMemo(() => {
@@ -93,14 +92,16 @@ export function LandingPage({
   }, [siri1Sessions, featuredSession]);
 
   const filteredSessions = useMemo(() => {
+    const base = activeSeriesSessions;
+    if (activeSeries.id !== 'siri-persediaan-f4-f5') return base;
     if (chapterFilter === 'bab2') {
-      return siri1Sessions.filter((s) => s.Chapter.startsWith('Bab 2'));
+      return base.filter((s) => s.Chapter.startsWith('Bab 2'));
     }
     if (chapterFilter === 'bab3') {
-      return siri1Sessions.filter((s) => s.Chapter.startsWith('Bab 3'));
+      return base.filter((s) => s.Chapter.startsWith('Bab 3'));
     }
-    return siri1Sessions;
-  }, [siri1Sessions, chapterFilter]);
+    return base;
+  }, [activeSeries.id, activeSeriesSessions, chapterFilter]);
 
   const isFeaturedLive = Boolean(featuredSession?.Is_Live_Open);
 
@@ -534,10 +535,10 @@ export function LandingPage({
               </p>
             </div>
 
-            {activeSeries.id === 'siri-khas-ujian' ? (
+            {activeSeries.sessionCount === 1 ? (
               <div className="shrink-0 rounded-2xl border border-blue-200/80 bg-blue-50/70 px-4 py-3 text-left lg:text-right">
                 <p className="text-[11px] font-bold uppercase tracking-wider text-[#2563EB]">
-                  Yuran Sesi Khas
+                  Yuran {activeSeries.code}
                 </p>
                 <p className="mt-0.5 font-mono text-2xl font-extrabold text-[#0F172A]">
                   RM{BASE_CLASS_PRICE_RM.toFixed(2)}
@@ -566,19 +567,19 @@ export function LandingPage({
             )}
           </div>
 
-          {activeSeries.id === 'siri-khas-ujian' ? (
+          {activeSeries.status === 'open' && activeSeries.sessionCount === 1 ? (
             <div className="grid gap-5 lg:grid-cols-12">
               <div className="rounded-2xl border border-slate-200/90 bg-white/90 p-5 shadow-sm lg:col-span-7">
                 <div className="flex flex-wrap items-center justify-between gap-2">
                   <div className="flex items-center gap-2">
                     <span className="rounded-lg bg-[#0F172A] px-2.5 py-0.5 font-mono text-xs font-extrabold text-white">
-                      SESI KHAS
+                      {activeSeries.code}
                     </span>
                     <span className="rounded-full bg-amber-100 px-2.5 py-0.5 text-[11px] font-bold text-amber-800">
-                      {siriKhasSession?.Chapter || 'Sesi Khas'}
+                      {singleActiveSession?.Chapter || 'Sesi Khas'}
                     </span>
                   </div>
-                  {siriKhasSession?.Is_Live_Open && (
+                  {singleActiveSession?.Is_Live_Open && (
                     <span className="inline-flex items-center gap-1.5 rounded-full bg-[#DC2626] px-2.5 py-0.5 text-[11px] font-extrabold text-white">
                       <span className="live-dot h-1.5 w-1.5 rounded-full bg-white" />
                       SEDANG LIVE
@@ -587,12 +588,11 @@ export function LandingPage({
                 </div>
 
                 <h4 className="mt-3 text-lg font-extrabold text-[#0F172A]">
-                  {siriKhasSession?.Topic_Title ||
-                    'Sesi Khas Pecutan & Ujian Sistem Akademi Kimia'}
+                  {singleActiveSession?.Topic_Title || activeSeries.title}
                 </h4>
                 <p className="mt-1 text-xs text-slate-500">
-                  {siriKhasSession?.Date || '14 Dis 2026'} •{' '}
-                  {siriKhasSession?.Time_Slot || '8:30 PM – 10:00 PM'}
+                  {singleActiveSession?.Date || 'Jadual Terkini'} •{' '}
+                  {singleActiveSession?.Time_Slot || activeSeries.timeSlot}
                 </p>
 
                 {SIRI_1_LESSON_BLUEPRINTS[1] && (
@@ -655,15 +655,53 @@ export function LandingPage({
                     Pilihan Bayaran Masuk ({activeSeries.code})
                   </h4>
                   <p className="text-xs text-slate-600">
-                    Daftar semua {openSeriesCount} sesi untuk mendapat diskaun automatik 15% (
-                    <strong>{formatRM(openSeriesPricing.discountedRM)}</strong> sahaja berbanding
-                    RM{openSeriesPricing.normalRM}), atau pilih bab/sesi tertentu pada kadar asas
+                    Daftar semua {activeSeriesCount} sesi untuk mendapat diskaun automatik 15% (
+                    <strong>{formatRM(activeSeriesPricing.discountedRM)}</strong> sahaja berbanding
+                    RM{activeSeriesPricing.normalRM}), atau pilih sesi tertentu pada kadar asas
                     RM15.00/kelas.
                   </p>
                 </div>
 
-                <div className="grid gap-3.5 md:grid-cols-2 xl:grid-cols-4">
-                  {PACKAGE_OPTIONS.map((pkg) => {
+                <div
+                  className={`grid gap-3.5 ${
+                    activeSeries.id === 'siri-persediaan-f4-f5'
+                      ? 'md:grid-cols-2 xl:grid-cols-4'
+                      : 'md:grid-cols-2'
+                  }`}
+                >
+                  {(activeSeries.id === 'siri-persediaan-f4-f5'
+                    ? PACKAGE_OPTIONS
+                    : [
+                        {
+                          id: 'full' as PackageId,
+                          name: `Pakej Penuh ${activeSeries.code} (${activeSeriesCount} Sesi)`,
+                          shortName: 'Semua Sesi + Diskaun 15%',
+                          subtitle: `Akses kesemua ${activeSeriesCount} sesi dalam ${activeSeries.code}.`,
+                          priceRM: activeSeriesPricing.discountedRM,
+                          originalPriceRM: activeSeriesPricing.normalRM,
+                          badge: 'Disyorkan • Jimat 15%',
+                          features: [
+                            `Kesemua ${activeSeriesCount} Sesi Live (90 minit/sesi)`,
+                            'Modul PDF, Skema & Rakaman Ulangan',
+                            'Sijil Penyertaan Digital Akademi Kimia',
+                          ],
+                        },
+                        {
+                          id: 'custom' as PackageId,
+                          name: `Sesi Pilihan (${activeSeries.code})`,
+                          shortName: 'Fleksibel / Per Kelas',
+                          subtitle: `Pilih sesi tertentu sahaja di dalam ${activeSeries.code}.`,
+                          priceRM: null,
+                          originalPriceRM: undefined,
+                          badge: 'RM15 / sesi',
+                          features: [
+                            `Fleksibel — tanda mana-mana sesi dalam ${activeSeries.code}`,
+                            'Kadar asas RM15.00 setiap sesi (90 minit)',
+                            `Diskaun 15% automatik apabila pilih kesemua ${activeSeriesCount} sesi`,
+                          ],
+                        },
+                      ]
+                  ).map((pkg) => {
                     const isPopular = pkg.id === 'full';
                     return (
                       <div
@@ -774,7 +812,7 @@ export function LandingPage({
                 <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                   <div>
                     <h4 className="text-base font-extrabold text-[#0F172A] sm:text-lg">
-                      Kerangka {openSeriesCount} Sesi Berstruktur ({activeSeries.code})
+                      Kerangka {activeSeriesCount} Sesi Berstruktur ({activeSeries.code})
                     </h4>
                     <p className="text-xs text-slate-600">
                       Setiap sesi dirancang teliti untuk tempoh <strong>1 jam 30 minit</strong>{' '}
@@ -782,28 +820,30 @@ export function LandingPage({
                     </p>
                   </div>
 
-                  <div className="glass-pill inline-flex self-start rounded-2xl p-1">
-                    {[
-                      { id: 'all', label: `Semua (${openSeriesCount} Sesi)` },
-                      { id: 'bab2', label: 'Bab 2 (Sesi 1–2)' },
-                      { id: 'bab3', label: 'Bab 3 (Sesi 3–6)' },
-                    ].map((tab) => (
-                      <button
-                        key={tab.id}
-                        type="button"
-                        onClick={() =>
-                          setChapterFilter(tab.id as 'all' | 'bab2' | 'bab3')
-                        }
-                        className={`whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-bold transition ${
-                          chapterFilter === tab.id
-                            ? 'bg-[#0F172A] text-white shadow-sm'
-                            : 'text-slate-600 hover:text-[#0F172A]'
-                        }`}
-                      >
-                        {tab.label}
-                      </button>
-                    ))}
-                  </div>
+                  {activeSeries.id === 'siri-persediaan-f4-f5' && (
+                    <div className="glass-pill inline-flex self-start rounded-2xl p-1">
+                      {[
+                        { id: 'all', label: `Semua (${activeSeriesCount} Sesi)` },
+                        { id: 'bab2', label: 'Bab 2 (Sesi 1–2)' },
+                        { id: 'bab3', label: 'Bab 3 (Sesi 3–6)' },
+                      ].map((tab) => (
+                        <button
+                          key={tab.id}
+                          type="button"
+                          onClick={() =>
+                            setChapterFilter(tab.id as 'all' | 'bab2' | 'bab3')
+                          }
+                          className={`whitespace-nowrap rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                            chapterFilter === tab.id
+                              ? 'bg-[#0F172A] text-white shadow-sm'
+                              : 'text-slate-600 hover:text-[#0F172A]'
+                          }`}
+                        >
+                          {tab.label}
+                        </button>
+                      ))}
+                    </div>
+                  )}
                 </div>
 
                 <div className="grid gap-4 md:grid-cols-2 lg:grid-cols-3">

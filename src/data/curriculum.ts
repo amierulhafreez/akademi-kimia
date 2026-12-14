@@ -173,7 +173,9 @@ export const SERIES_CATALOG: SeriesDefinition[] = [
     basePricePerClassRM: BASE_CLASS_PRICE_RM,
     status: 'open',
     sessionCount: 6,
+    sessionNos: [1, 2, 3, 4, 5, 6],
     timeSlot: '8:30 PM – 10:00 PM',
+    certificateSubtitle: 'Bengkel Intensif Kimia KSSM (Bab 2 & Bab 3)',
   },
   {
     id: 'siri-khas-ujian',
@@ -186,7 +188,9 @@ export const SERIES_CATALOG: SeriesDefinition[] = [
     basePricePerClassRM: BASE_CLASS_PRICE_RM,
     status: 'open',
     sessionCount: 1,
+    sessionNos: [99],
     timeSlot: '8:30 PM – 10:00 PM',
+    certificateSubtitle: 'Sesi Pecutan Kimia KSSM Bersama Cikgu Hafreez',
   },
   {
     id: 'siri-jadual-berkala-ikatan',
@@ -198,7 +202,9 @@ export const SERIES_CATALOG: SeriesDefinition[] = [
     basePricePerClassRM: BASE_CLASS_PRICE_RM,
     status: 'coming_soon',
     sessionCount: 6,
+    sessionNos: [101, 102, 103, 104, 105, 106],
     timeSlot: '8:30 PM – 10:00 PM',
+    certificateSubtitle: 'Bengkel Intensif Kimia KSSM (Bab 4 & Bab 5)',
     previewTopics: [
       {
         code: 'SESI 01',
@@ -242,7 +248,9 @@ export const SERIES_CATALOG: SeriesDefinition[] = [
     basePricePerClassRM: BASE_CLASS_PRICE_RM,
     status: 'coming_soon',
     sessionCount: 8,
+    sessionNos: [201, 202, 203, 204, 205, 206, 207, 208],
     timeSlot: '8:30 PM – 10:00 PM',
+    certificateSubtitle: 'Bengkel Intensif Kimia KSSM (Bab 6 & Bab 7)',
     previewTopics: [
       {
         code: 'SESI 01',
@@ -286,7 +294,9 @@ export const SERIES_CATALOG: SeriesDefinition[] = [
     basePricePerClassRM: BASE_CLASS_PRICE_RM,
     status: 'coming_soon',
     sessionCount: 8,
+    sessionNos: [301, 302, 303, 304, 305, 306, 307, 308],
     timeSlot: '8:30 PM – 10:00 PM',
+    certificateSubtitle: 'Bengkel Fokus SPM Kimia Tingkatan 5',
     previewTopics: [
       {
         code: 'SESI 01',
@@ -408,14 +418,58 @@ export function calculateStudentFeeRM(
 ): number {
   const count = parseUnlockedList(unlockedSessions).length;
   const pkg = (selectedPackage || '').toLowerCase();
-  if (pkg.includes('siri khas') || pkg.includes('sesi khas')) {
+  if (pkg.includes('siri khas') || pkg.includes('sesi khas') || totalSeriesSessions <= 1) {
     return (count || 1) * BASE_CLASS_PRICE_RM;
   }
-  if (pkg.includes('penuh') || (totalSeriesSessions > 0 && count >= totalSeriesSessions)) {
+  if (pkg.includes('penuh') || (totalSeriesSessions > 1 && count >= totalSeriesSessions)) {
     const effective = count || totalSeriesSessions;
     return getFullSeriesPricing(effective).discountedRM;
   }
   if (pkg.includes('bab 2')) return (count || 2) * BASE_CLASS_PRICE_RM;
   if (pkg.includes('bab 3')) return (count || 4) * BASE_CLASS_PRICE_RM;
   return count * BASE_CLASS_PRICE_RM;
+}
+
+export function getSeriesById(seriesId?: string | null): SeriesDefinition {
+  return SERIES_CATALOG.find((s) => s.id === seriesId) || SERIES_CATALOG[0];
+}
+
+export function getSeriesForSession(sessionNo: number): SeriesDefinition | undefined {
+  const n = Number(sessionNo);
+  return SERIES_CATALOG.find((s) => s.sessionNos.includes(n));
+}
+
+export function isSessionInSeries(seriesId: string, sessionNo: number): boolean {
+  const series = SERIES_CATALOG.find((s) => s.id === seriesId);
+  if (!series) return false;
+  return series.sessionNos.includes(Number(sessionNo));
+}
+
+export function resolveStudentSeriesId(student?: {
+  Series_ID?: string;
+  Selected_Package?: string;
+  Unlocked_Sessions?: string;
+} | null): string {
+  if (!student) return SERIES_CATALOG[0].id;
+  if (student.Series_ID && SERIES_CATALOG.some((s) => s.id === student.Series_ID)) {
+    return student.Series_ID;
+  }
+  const unlocked = parseUnlockedList(student.Unlocked_Sessions || '');
+  if (unlocked.length > 0) {
+    const matchedBySession = SERIES_CATALOG.find((s) =>
+      unlocked.some((n) => s.sessionNos.includes(n)),
+    );
+    if (matchedBySession) return matchedBySession.id;
+  }
+  const pkg = String(student.Selected_Package || '').toLowerCase();
+  if (pkg.includes('siri khas') || pkg.includes('sesi khas')) {
+    return 'siri-khas-ujian';
+  }
+  const matchedByCodeOrTitle = SERIES_CATALOG.find(
+    (s) =>
+      pkg.includes(s.code.toLowerCase()) ||
+      pkg.includes(s.shortTitle.toLowerCase()) ||
+      pkg.includes(s.title.toLowerCase()),
+  );
+  return matchedByCodeOrTitle ? matchedByCodeOrTitle.id : SERIES_CATALOG[0].id;
 }

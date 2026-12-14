@@ -28,11 +28,12 @@ import {
   watchSessionRecording,
 } from '../lib/api';
 import { generateCertificatePdf } from '../lib/certificate';
+import { getSeriesById, resolveStudentSeriesId } from '../data/curriculum';
 import type { PackageId, StudentDashboardResponse } from '../types';
 
 interface StudentPortalPageProps {
   onOpenLogin: () => void;
-  onOpenEnroll: (packageId?: PackageId) => void;
+  onOpenEnroll: (packageId?: PackageId, sessionNo?: number | null, seriesId?: string) => void;
 }
 
 export function StudentPortalPage({
@@ -43,29 +44,37 @@ export function StudentPortalPage({
   const { showToast } = useToast();
 
   const [data, setData] = useState<StudentDashboardResponse | null>(null);
+  const [selectedSeriesId, setSelectedSeriesId] = useState<string>('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [joiningSessionNo, setJoiningSessionNo] = useState<number | null>(null);
   const [watchingSessionNo, setWatchingSessionNo] = useState<number | null>(null);
 
-  const loadDashboard = useCallback(async () => {
-    if (!token) {
-      setData(null);
-      return;
-    }
-    setLoading(true);
-    setError(null);
-    try {
-      const res = await fetchStudentDashboard(token);
-      setData(res);
-    } catch (err) {
-      setError(
-        err instanceof Error ? err.message : 'Gagal memuatkan data Portal Pelajar.',
-      );
-    } finally {
-      setLoading(false);
-    }
-  }, [token]);
+  const loadDashboard = useCallback(
+    async (overrideSeriesId?: string) => {
+      if (!token) {
+        setData(null);
+        return;
+      }
+      setLoading(true);
+      setError(null);
+      try {
+        const targetSeries = overrideSeriesId ?? (selectedSeriesId || undefined);
+        const res = await fetchStudentDashboard(token, targetSeries);
+        setData(res);
+        if (res.activeSeriesId && res.activeSeriesId !== selectedSeriesId) {
+          setSelectedSeriesId(res.activeSeriesId);
+        }
+      } catch (err) {
+        setError(
+          err instanceof Error ? err.message : 'Gagal memuatkan data Portal Pelajar.',
+        );
+      } finally {
+        setLoading(false);
+      }
+    },
+    [token, selectedSeriesId],
+  );
 
   useEffect(() => {
     loadDashboard();
@@ -190,7 +199,7 @@ export function StudentPortalPage({
           <p className="mt-1 text-sm text-slate-600">{error}</p>
           <button
             type="button"
-            onClick={loadDashboard}
+            onClick={() => loadDashboard()}
             className="mt-5 inline-flex items-center gap-2 rounded-xl bg-[#0F172A] px-5 py-2.5 text-sm font-bold text-white"
           >
             <RefreshCw className="h-4 w-4" />
@@ -243,10 +252,63 @@ export function StudentPortalPage({
     );
   }
 
+  const enrollments = data?.enrollments || (data?.student ? [data.student] : []);
+  const activeSeries = data?.student
+    ? getSeriesById(resolveStudentSeriesId(data.student))
+    : null;
+
+  const seriesSwitcherBar =
+    enrollments.length > 1 ? (
+      <div className="mb-5 flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200/80 bg-white/80 p-2.5 shadow-xs">
+        <span className="px-2 text-xs font-bold uppercase tracking-wider text-slate-500">
+          Siri Berdaftar:
+        </span>
+        {enrollments.map((enr) => {
+          const enrSeries = getSeriesById(resolveStudentSeriesId(enr));
+          const isCurrent =
+            data?.student?.Student_ID === enr.Student_ID ||
+            resolveStudentSeriesId(data?.student) === enrSeries.id;
+          return (
+            <button
+              key={`${enr.Student_ID}-${enrSeries.id}`}
+              type="button"
+              onClick={() => {
+                setSelectedSeriesId(enrSeries.id);
+                loadDashboard(enrSeries.id);
+              }}
+              className={`inline-flex items-center gap-1.5 rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+                isCurrent
+                  ? 'bg-[#0F172A] text-white shadow-sm'
+                  : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+              }`}
+            >
+              <span>{enrSeries.code}</span>
+              <span
+                className={`rounded-full px-1.5 py-0.5 text-[10px] ${
+                  enr.Payment_Status === 'Active'
+                    ? 'bg-emerald-500/20 text-emerald-300'
+                    : enr.Payment_Status === 'Pending'
+                      ? 'bg-amber-400/25 text-amber-700'
+                      : 'bg-red-400/25 text-red-700'
+                }`}
+              >
+                {enr.Payment_Status === 'Active'
+                  ? 'Aktif'
+                  : enr.Payment_Status === 'Pending'
+                    ? 'Menunggu'
+                    : 'Ditolak'}
+              </span>
+            </button>
+          );
+        })}
+      </div>
+    ) : null;
+
   // State 3: Pending Payment Verification
   if (student.Payment_Status === 'Pending') {
     return (
       <main className="mx-auto max-w-3xl px-4 py-14">
+        {seriesSwitcherBar}
         <div className="glass-card border-amber-200/80 p-8 text-center sm:p-10">
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-amber-100 text-[#F59E0B]">
             <Hourglass className="h-8 w-8" />
@@ -285,7 +347,7 @@ export function StudentPortalPage({
           <div className="mt-6 flex justify-center gap-3">
             <button
               type="button"
-              onClick={loadDashboard}
+              onClick={() => loadDashboard()}
               className="inline-flex items-center gap-2 rounded-xl bg-[#0F172A] px-5 py-2.5 text-sm font-bold text-white hover:bg-slate-800"
             >
               <RefreshCw className="h-4 w-4" />
@@ -301,6 +363,7 @@ export function StudentPortalPage({
   if (student.Payment_Status === 'Rejected') {
     return (
       <main className="mx-auto max-w-3xl px-4 py-14">
+        {seriesSwitcherBar}
         <div className="glass-card border-red-200 p-8 text-center sm:p-10">
           <div className="mx-auto flex h-16 w-16 items-center justify-center rounded-3xl bg-red-100 text-[#DC2626]">
             <AlertTriangle className="h-8 w-8" />
@@ -317,7 +380,7 @@ export function StudentPortalPage({
           </p>
           <button
             type="button"
-            onClick={() => onOpenEnroll('full')}
+            onClick={() => onOpenEnroll('full', null, activeSeries?.id)}
             className="mt-6 inline-flex items-center gap-2 rounded-2xl bg-[#DC2626] px-6 py-3 text-sm font-bold text-white hover:bg-red-700"
           >
             Hantar Semula Pendaftaran &amp; Resit
@@ -330,6 +393,7 @@ export function StudentPortalPage({
   // State 5: ACTIVE STUDENT DASHBOARD
   return (
     <main className="mx-auto max-w-7xl space-y-8 px-3 pb-20 pt-6 sm:px-6">
+      {seriesSwitcherBar}
       {/* Top Student Greeting Bar */}
       <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
         <div>
@@ -338,6 +402,11 @@ export function StudentPortalPage({
               <CheckCircle2 className="h-3.5 w-3.5" />
               PELAJAR AKTIF • {student.Student_ID}
             </span>
+            {activeSeries && (
+              <span className="rounded-full bg-[#0F172A] px-3 py-1 text-xs font-extrabold text-[#F59E0B]">
+                {activeSeries.code} • {activeSeries.shortTitle}
+              </span>
+            )}
             <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">
               {student.Form_Level === 'F3' ? 'Tingkatan 3' : 'Tingkatan 4'} •{' '}
               {student.School_Name}
@@ -349,7 +418,7 @@ export function StudentPortalPage({
         </div>
         <button
           type="button"
-          onClick={loadDashboard}
+          onClick={() => loadDashboard()}
           className="inline-flex items-center gap-2 self-start rounded-xl border border-slate-200 bg-white/90 px-4 py-2 text-xs font-bold text-slate-700 shadow-sm hover:bg-slate-50"
         >
           <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />

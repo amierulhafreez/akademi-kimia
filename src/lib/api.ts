@@ -70,8 +70,12 @@ export async function createAppSession(credential: string): Promise<{
   return parseJsonResponse(res);
 }
 
-export async function fetchStudentDashboard(token: string): Promise<StudentDashboardResponse> {
-  const res = await fetch('/api/sheets?action=student-dashboard', {
+export async function fetchStudentDashboard(
+  token: string,
+  seriesId?: string,
+): Promise<StudentDashboardResponse> {
+  const qs = seriesId ? `&seriesId=${encodeURIComponent(seriesId)}` : '';
+  const res = await fetch(`/api/sheets?action=student-dashboard${qs}`, {
     headers: authHeaders(token),
   });
   return parseJsonResponse<StudentDashboardResponse>(res);
@@ -129,6 +133,7 @@ export interface RegisterStudentPayload {
   Selected_Package: string;
   Unlocked_Sessions: number[];
   Receipt_Drive_URL: string;
+  Series_ID?: string;
 }
 
 export async function registerStudent(

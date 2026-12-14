@@ -307,26 +307,27 @@ export function formatUnlockedSessions(arrOrStr) {
   return parseUnlockedSessions(arrOrStr).join(',');
 }
 
+import {
+  isSessionInSeries,
+  resolveStudentSeriesId,
+} from './seriesCatalog.js';
+
 export function isSiriKhasStudent(student) {
-  const pkg = String(student?.Selected_Package || '').toLowerCase();
-  return pkg.includes('siri khas') || pkg.includes('sesi khas');
+  return resolveStudentSeriesId(student) === 'siri-khas-ujian';
 }
 
 export function isSessionInStudentSeries(student, sessionNo) {
-  const n = Number(sessionNo);
-  if (isSiriKhasStudent(student)) {
-    return n === 99;
-  }
-  return n >= 1 && n <= 6;
+  const seriesId = resolveStudentSeriesId(student);
+  return isSessionInSeries(seriesId, sessionNo);
 }
 
 export function calculatePackagePrice(selectedPackage, unlockedSessions, totalSeriesSessions = 6) {
   const count = parseUnlockedSessions(unlockedSessions).length;
   const pkg = (selectedPackage || '').toLowerCase();
-  if (pkg.includes('siri khas') || pkg.includes('sesi khas')) {
+  if (pkg.includes('siri khas') || pkg.includes('sesi khas') || totalSeriesSessions <= 1) {
     return (count || 1) * 15;
   }
-  if (pkg.includes('penuh') || (totalSeriesSessions > 0 && count >= totalSeriesSessions)) {
+  if (pkg.includes('penuh') || (totalSeriesSessions > 1 && count >= totalSeriesSessions)) {
     const base = (pkg.includes('penuh') && count === 0 ? totalSeriesSessions : count) * 15;
     return Math.round(base * 0.85 * 100) / 100;
   }

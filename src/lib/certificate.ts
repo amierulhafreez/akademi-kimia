@@ -1,5 +1,6 @@
 import { jsPDF } from 'jspdf';
 import type { StudentRecord } from '../types';
+import { getSeriesById, resolveStudentSeriesId } from '../data/curriculum';
 
 function computeSerialHash(studentId: string, email: string): string {
   const input = `${studentId}:${email.toLowerCase()}:2026`;
@@ -27,23 +28,16 @@ async function loadImageAsDataUrl(url: string): Promise<string | null> {
   }
 }
 
-function resolveSeriesTitle(selectedPackage: string): {
+function resolveSeriesTitle(student: StudentRecord): {
   headerTag: string;
   programTitle: string;
   programSubtitle: string;
 } {
-  const pkg = String(selectedPackage || '').toLowerCase();
-  if (pkg.includes('siri khas') || pkg.includes('sesi khas')) {
-    return {
-      headerTag: 'KIMIA KSSM  |  SIRI KHAS',
-      programTitle: 'Siri Khas: Sesi Khas & Ujian Lengkap Sistem',
-      programSubtitle: 'Sesi Pecutan Kimia KSSM Bersama Cikgu Hafreez',
-    };
-  }
+  const series = getSeriesById(resolveStudentSeriesId(student));
   return {
-    headerTag: 'KIMIA KSSM  |  BAB 2 & BAB 3',
-    programTitle: 'Siri Persediaan Tingkatan 4 & Ulangkaji Tingkatan 5',
-    programSubtitle: 'Bengkel Intensif Kimia KSSM (Bab 2 & Bab 3)',
+    headerTag: `KIMIA KSSM  |  ${series.code}`,
+    programTitle: series.title,
+    programSubtitle: series.certificateSubtitle || series.subtitle,
   };
 }
 
@@ -65,9 +59,7 @@ export async function generateCertificatePdf(
 
   const width = 297;
   const height = 210;
-  const { headerTag, programTitle, programSubtitle } = resolveSeriesTitle(
-    student.Selected_Package,
-  );
+  const { headerTag, programTitle, programSubtitle } = resolveSeriesTitle(student);
 
   // Crisp White canvas
   doc.setFillColor(255, 255, 255);

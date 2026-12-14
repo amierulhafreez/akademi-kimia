@@ -30,7 +30,14 @@ import {
   adminUploadSessionPdf,
   fetchAdminOverview,
 } from '../lib/api';
-import { parseUnlockedList } from '../data/curriculum';
+import {
+  SERIES_CATALOG,
+  getSeriesById,
+  getSeriesForSession,
+  isSessionInSeries,
+  parseUnlockedList,
+  resolveStudentSeriesId,
+} from '../data/curriculum';
 import type { AdminOverviewResponse, AdminSession, StudentRecord } from '../types';
 
 interface AdminDashboardPageProps {
@@ -51,6 +58,7 @@ export function AdminDashboardPage({
   const [activeTab, setActiveTab] = useState<'payments' | 'sessions' | 'attendance'>(
     'payments',
   );
+  const [seriesFilter, setSeriesFilter] = useState<string>('all');
   const [statusFilter, setStatusFilter] = useState<'All' | 'Pending' | 'Active' | 'Rejected'>(
     'All',
   );
@@ -106,19 +114,32 @@ export function AdminDashboardPage({
 
   const filteredStudents = useMemo(() => {
     if (!data?.students) return [];
-    const sorted = [...data.students].sort((a, b) => {
-      if (a.Payment_Status === 'Pending' && b.Payment_Status !== 'Pending') return -1;
-      if (b.Payment_Status === 'Pending' && a.Payment_Status !== 'Pending') return 1;
-      return b.Registered_At.localeCompare(a.Registered_At);
-    });
+    const sorted = [...data.students]
+      .filter((s) =>
+        seriesFilter === 'all' ? true : resolveStudentSeriesId(s) === seriesFilter,
+      )
+      .sort((a, b) => {
+        if (a.Payment_Status === 'Pending' && b.Payment_Status !== 'Pending') return -1;
+        if (b.Payment_Status === 'Pending' && a.Payment_Status !== 'Pending') return 1;
+        return b.Registered_At.localeCompare(a.Registered_At);
+      });
     if (statusFilter === 'All') return sorted;
     return sorted.filter((s) => s.Payment_Status === statusFilter);
-  }, [data, statusFilter]);
+  }, [data, seriesFilter, statusFilter]);
+
+  const filteredSessions = useMemo(() => {
+    if (!data?.sessions) return [];
+    if (seriesFilter === 'all') return data.sessions;
+    return data.sessions.filter((s) => isSessionInSeries(seriesFilter, s.Session_No));
+  }, [data, seriesFilter]);
 
   const filteredAttendance = useMemo(() => {
     if (!data?.attendance) return [];
     return [...data.attendance]
       .filter((a) => {
+        if (seriesFilter !== 'all' && !isSessionInSeries(seriesFilter, Number(a.Session_No))) {
+          return false;
+        }
         if (
           attendanceSessionFilter !== 'all' &&
           Number(a.Session_No) !== Number(attendanceSessionFilter)
@@ -134,7 +155,7 @@ export function AdminDashboardPage({
         return true;
       })
       .sort((a, b) => b.Timestamp.localeCompare(a.Timestamp));
-  }, [data, attendanceSessionFilter, attendanceTypeFilter]);
+  }, [data, seriesFilter, attendanceSessionFilter, attendanceTypeFilter]);
 
   const handleApproveStudent = async (studentId: string) => {
     if (!token) return;
@@ -550,6 +571,38 @@ export function AdminDashboardPage({
         </div>
       </section>
 
+      {/* Series Filter Bar */}
+      <div className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-200/80 bg-white/80 p-2.5 shadow-xs">
+        <span className="px-2 text-xs font-bold uppercase tracking-wider text-slate-500">
+          Tapis Mengikut Siri:
+        </span>
+        <button
+          type="button"
+          onClick={() => setSeriesFilter('all')}
+          className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+            seriesFilter === 'all'
+              ? 'bg-[#2563EB] text-white shadow-sm'
+              : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+          }`}
+        >
+          Semua Siri
+        </button>
+        {SERIES_CATALOG.map((series) => (
+          <button
+            key={series.id}
+            type="button"
+            onClick={() => setSeriesFilter(series.id)}
+            className={`rounded-xl px-3 py-1.5 text-xs font-bold transition ${
+              seriesFilter === series.id
+                ? 'bg-[#0F172A] text-[#F59E0B] shadow-sm'
+                : 'bg-slate-100 text-slate-700 hover:bg-slate-200'
+            }`}
+          >
+            {series.code}
+          </button>
+        ))}
+      </div>
+
       {/* Main Management Tabs */}
       <div className="glass-pill inline-flex flex-wrap gap-1 rounded-2xl p-1.5">
         <button
@@ -631,7 +684,9 @@ export function AdminDashboardPage({
                 </tr>
               </thead>
               <tbody className="divide-y divide-slate-200/70">
-                {filteredStudents.map((student) => (
+                {filteredStudents.map((student) => {
+                  const studentSeries = getSeriesById(resolveStudentSeriesId(student));
+                  return (
                   <tr key={student.Student_ID} className="hover:bg-slate-50/70">
                     <td className="py-3.5 pr-4">
                       <p className="font-bold text-[#0F172A]">{student.Full_Name}</p>
@@ -647,6 +702,9 @@ export function AdminDashboardPage({
                       </span>
                     </td>
                     <td className="py-3.5 pr-4">
+                      <span className="mb-1 inline-block rounded-md bg-[#0F172A] px-2 py-0.5 font-mono text-[10px] font-extrabold text-[#F59E0B]">
+                        {studentSeries.code}
+                      </span>
                       <p className="font-semibold text-[#0F172A]">
                         {student.Selected_Package}
                       </p>
@@ -717,7 +775,8 @@ export function AdminDashboardPage({
                       </div>
                     </td>
                   </tr>
-                ))}
+                  );
+                })}
               </tbody>
             </table>
           </div>
@@ -795,18 +854,26 @@ export function AdminDashboardPage({
             </div>
           </form>
 
-          {/* 10 Sessions Link Manager */}
+          {/* Sessions Link Manager */}
           <div className="grid gap-4 lg:grid-cols-2">
-            {data.sessions.map((session) => {
+            {filteredSessions.map((session) => {
               const draft = sessionDrafts[session.Session_No] || session;
+              const sessionSeries = getSeriesForSession(session.Session_No);
               return (
                 <div key={session.Session_No} className="glass-card p-5">
                   <div className="flex flex-wrap items-center justify-between gap-2">
                     <div>
-                      <span className="font-mono text-xs font-extrabold text-[#2563EB]">
-                        {session.Session_No === 99 ? 'SESI KHAS' : `SESI ${session.Session_No}`} •{' '}
-                        {session.Chapter}
-                      </span>
+                      <div className="flex flex-wrap items-center gap-1.5">
+                        {sessionSeries && (
+                          <span className="rounded bg-[#0F172A] px-2 py-0.5 font-mono text-[10px] font-extrabold text-[#F59E0B]">
+                            {sessionSeries.code}
+                          </span>
+                        )}
+                        <span className="font-mono text-xs font-extrabold text-[#2563EB]">
+                          {session.Session_No === 99 ? 'SESI KHAS' : `SESI ${session.Session_No}`} •{' '}
+                          {session.Chapter}
+                        </span>
+                      </div>
                       <h3 className="text-base font-extrabold text-[#0F172A]">
                         {session.Topic_Title}
                       </h3>
@@ -1115,7 +1182,11 @@ export function AdminDashboardPage({
             </p>
 
             <div className="mt-4 grid grid-cols-3 gap-2">
-              {data.sessions.map((s) => {
+              {data.sessions
+                .filter((s) =>
+                  isSessionInSeries(resolveStudentSeriesId(editingStudent), s.Session_No),
+                )
+                .map((s) => {
                 const n = s.Session_No;
                 const active = editSessions.includes(n);
                 return (

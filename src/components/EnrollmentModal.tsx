@@ -61,10 +61,18 @@ export function EnrollmentModal({
     () => SERIES_CATALOG.find((s) => s.id === seriesId) || SERIES_CATALOG[0],
     [seriesId],
   );
-  const isSiriKhas = currentSeries.id === 'siri-khas-ujian';
+  const isSingleSessionSeries = currentSeries.sessionCount === 1;
+
+  const seriesSessions = useMemo(
+    () => sessions.filter((s) => currentSeries.sessionNos.includes(s.Session_No)),
+    [sessions, currentSeries],
+  );
+  const singleSession = seriesSessions[0];
 
   const [packageId, setPackageId] = useState<PackageId>(initialPackageId);
-  const [customSessions, setCustomSessions] = useState<number[]>([1, 5]);
+  const [customSessions, setCustomSessions] = useState<number[]>(
+    currentSeries.sessionNos.slice(0, 2),
+  );
   const [fullName, setFullName] = useState(prefillName);
   const [formLevel, setFormLevel] = useState<FormLevel>('F4');
   const [schoolName, setSchoolName] = useState('');
@@ -78,45 +86,74 @@ export function EnrollmentModal({
     if (!open) return;
     setSubmittedStudent(null);
     setPackageId(initialPackageId);
-    if (initialPackageId === 'custom' && initialSessionNo) {
+    if (initialPackageId === 'custom' && initialSessionNo && currentSeries.sessionNos.includes(initialSessionNo)) {
       setCustomSessions([initialSessionNo]);
+    } else {
+      setCustomSessions(
+        currentSeries.sessionNos.length > 1
+          ? [currentSeries.sessionNos[0]]
+          : currentSeries.sessionNos,
+      );
     }
     if (prefillEmail) setStudentGmail(prefillEmail);
     if (prefillName) setFullName(prefillName);
-  }, [open, initialPackageId, initialSessionNo, prefillEmail, prefillName]);
+  }, [open, initialPackageId, initialSessionNo, prefillEmail, prefillName, currentSeries]);
 
-  const siri1Sessions = useMemo(
-    () => sessions.filter((s) => s.Session_No >= 1 && s.Session_No <= 6),
-    [sessions],
-  );
-  const siriKhasSession = useMemo(
-    () => sessions.find((s) => s.Session_No === 99),
-    [sessions],
-  );
+  const seriesSessionCount = seriesSessions.length || currentSeries.sessionCount;
+  const fullPricing = getFullSeriesPricing(seriesSessionCount);
+
+  const seriesPackageOptions = useMemo(() => {
+    if (currentSeries.id === 'siri-persediaan-f4-f5') {
+      return PACKAGE_OPTIONS;
+    }
+    return [
+      {
+        id: 'full' as PackageId,
+        name: `Pakej Penuh ${currentSeries.code} (${seriesSessionCount} Sesi)`,
+        shortName: 'Semua Sesi + Diskaun 15%',
+        subtitle: `Akses kesemua ${seriesSessionCount} sesi dalam ${currentSeries.code}`,
+        priceRM: fullPricing.discountedRM,
+        originalPriceRM: fullPricing.normalRM,
+        defaultSessions: currentSeries.sessionNos,
+        badge: 'Diskaun 15%',
+        features: [],
+      },
+      {
+        id: 'custom' as PackageId,
+        name: 'Sesi Pilihan (RM15.00/kelas)',
+        shortName: 'Sesi Pilihan',
+        subtitle: `RM15.00 / kelas (Auto diskaun 15% jika pilih semua ${seriesSessionCount})`,
+        priceRM: null,
+        originalPriceRM: undefined,
+        defaultSessions: currentSeries.sessionNos.slice(0, 1),
+        badge: 'Fleksibel',
+        features: [],
+      },
+    ];
+  }, [currentSeries, seriesSessionCount, fullPricing]);
 
   const activePackage = useMemo(
-    () => PACKAGE_OPTIONS.find((p) => p.id === packageId) || PACKAGE_OPTIONS[0],
-    [packageId],
+    () => seriesPackageOptions.find((p) => p.id === packageId) || seriesPackageOptions[0],
+    [seriesPackageOptions, packageId],
   );
 
   const selectedSessions = useMemo(() => {
-    if (isSiriKhas) return [99];
-    if (packageId === 'custom') return customSessions;
+    if (isSingleSessionSeries) return currentSeries.sessionNos;
+    if (packageId === 'custom') {
+      return customSessions.filter((n) => currentSeries.sessionNos.includes(n));
+    }
     return activePackage.defaultSessions;
-  }, [isSiriKhas, packageId, customSessions, activePackage]);
-
-  const seriesSessionCount = isSiriKhas ? 1 : siri1Sessions.length || 6;
+  }, [isSingleSessionSeries, packageId, customSessions, activePackage, currentSeries]);
 
   const totalPriceRM = useMemo(() => {
-    if (isSiriKhas) return BASE_CLASS_PRICE_RM;
+    if (isSingleSessionSeries) return BASE_CLASS_PRICE_RM;
     return calculatePriceRM(packageId, selectedSessions, seriesSessionCount);
-  }, [isSiriKhas, packageId, selectedSessions, seriesSessionCount]);
+  }, [isSingleSessionSeries, packageId, selectedSessions, seriesSessionCount]);
 
   const isFullCustomSelected =
     packageId === 'custom' &&
-    seriesSessionCount > 0 &&
-    customSessions.length >= seriesSessionCount;
-  const fullPricing = getFullSeriesPricing(seriesSessionCount);
+    seriesSessionCount > 1 &&
+    selectedSessions.length >= seriesSessionCount;
 
   if (!open) return null;
 
@@ -171,10 +208,10 @@ export function EnrollmentModal({
         studentGmail: studentGmail.trim().toLowerCase(),
       });
 
-      const packageLabel = isSiriKhas
-        ? 'Siri Khas (1 Sesi Khas)'
+      const packageLabel = isSingleSessionSeries
+        ? `${currentSeries.code} (1 Sesi Khas)`
         : packageId === 'custom'
-          ? `Sesi Pilihan (${selectedSessions.length} Sesi)`
+          ? `Sesi Pilihan ${currentSeries.code} (${selectedSessions.length} Sesi)`
           : activePackage.name;
 
       const regRes = await registerStudent({
@@ -186,6 +223,7 @@ export function EnrollmentModal({
         Selected_Package: packageLabel,
         Unlocked_Sessions: selectedSessions,
         Receipt_Drive_URL: uploadRes.receiptUrl,
+        Series_ID: currentSeries.id,
       });
 
       setSubmittedStudent(regRes.student);
@@ -298,8 +336,8 @@ export function EnrollmentModal({
                 Daftar &amp; Muat Naik Resit DuitNow
               </h2>
               <p className="mt-1 text-sm text-slate-600">
-                {isSiriKhas
-                  ? 'Pendaftaran untuk 1 Sesi Khas (RM15.00). Lengkapkan maklumat pelajar dan lampirkan resit bayaran.'
+                {isSingleSessionSeries
+                  ? `Pendaftaran untuk 1 sesi dalam ${currentSeries.code} (RM15.00). Lengkapkan maklumat pelajar dan lampirkan resit bayaran.`
                   : 'Kadar asas ialah RM15.00 / kelas. Pilih pakej siri, lengkapkan maklumat pelajar dan lampirkan resit bayaran.'}
               </p>
             </div>
@@ -307,22 +345,23 @@ export function EnrollmentModal({
             {/* 1. Package Selector (Series-aware) */}
             <div>
               <label className="mb-2 block text-xs font-bold uppercase tracking-wider text-slate-500">
-                {isSiriKhas ? '1. Sesi Khas Dipilih (1 Sesi)' : '1. Pilih Pakej Bengkel'}
+                {isSingleSessionSeries
+                  ? `1. Sesi Dipilih (${currentSeries.code} • 1 Sesi)`
+                  : '1. Pilih Pakej Bengkel'}
               </label>
 
-              {isSiriKhas ? (
+              {isSingleSessionSeries ? (
                 <div className="flex items-start justify-between gap-3 rounded-2xl border border-[#2563EB] bg-blue-50/75 p-4 ring-2 ring-[#2563EB]/20">
                   <div>
                     <span className="inline-block rounded-md bg-[#0F172A] px-2 py-0.5 font-mono text-[10px] font-bold text-[#F59E0B]">
-                      SESI KHAS • 1 JAM 30 MINIT
+                      {currentSeries.code} • 1 JAM 30 MINIT
                     </span>
                     <p className="mt-1.5 text-sm font-extrabold text-[#0F172A]">
-                      {siriKhasSession?.Topic_Title ||
-                        'Sesi Khas Pecutan & Ujian Sistem Akademi Kimia'}
+                      {singleSession?.Topic_Title || currentSeries.title}
                     </p>
                     <p className="mt-0.5 text-xs text-slate-600">
-                      {siriKhasSession?.Date || '14 Dis 2026'} •{' '}
-                      {siriKhasSession?.Time_Slot || '8:30 PM – 10:00 PM'}
+                      {singleSession?.Date || 'Jadual Terkini'} •{' '}
+                      {singleSession?.Time_Slot || currentSeries.timeSlot}
                     </p>
                   </div>
                   <span className="shrink-0 rounded-lg bg-[#0F172A] px-3 py-1.5 font-mono text-sm font-extrabold text-[#F59E0B]">
@@ -332,7 +371,7 @@ export function EnrollmentModal({
               ) : (
                 <>
                   <div className="grid gap-2.5 sm:grid-cols-2">
-                    {PACKAGE_OPTIONS.map((pkg) => {
+                    {seriesPackageOptions.map((pkg) => {
                       const active = packageId === pkg.id;
                       const priceLabel =
                         pkg.priceRM !== null ? formatRM(pkg.priceRM) : 'RM15 / kelas';
@@ -379,7 +418,7 @@ export function EnrollmentModal({
                         </span>
                       </div>
                       <div className="grid gap-1.5 sm:grid-cols-2">
-                        {siri1Sessions.map((s) => {
+                        {seriesSessions.map((s) => {
                           const checked = customSessions.includes(s.Session_No);
                           return (
                             <button

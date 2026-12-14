@@ -22,7 +22,9 @@ export interface SeriesDefinition {
   basePricePerClassRM: number;
   status: 'open' | 'coming_soon';
   sessionCount: number;
+  sessionNos: number[];
   timeSlot: string;
+  certificateSubtitle?: string;
   previewTopics?: SeriesPreviewTopic[];
 }
 
@@ -38,6 +40,7 @@ export interface StudentRecord {
   Payment_Status: PaymentStatus;
   Receipt_Drive_URL: string;
   Registered_At: string;
+  Series_ID?: string;
 }
 
 export interface PublicSession {
@@ -100,6 +103,8 @@ export interface StudentDashboardResponse {
   user: AuthUser;
   isAdmin: boolean;
   student: StudentRecord | null;
+  enrollments?: StudentRecord[];
+  activeSeriesId?: string;
   settings: AppSettings;
   attendance: AttendanceRecord[];
   sessions: StudentSession[];

@@ -15,6 +15,12 @@ import {
 } from './_lib/googleClient.js';
 import { calculatePackagePrice, isSessionInStudentSeries } from './_lib/mockStore.js';
 import {
+  getSeriesById,
+  getSeriesSessionCount,
+  isSessionInSeries,
+  resolveStudentSeriesId,
+} from './_lib/seriesCatalog.js';
+import {
   verifyUserFromRequest,
   verifyGoogleIdToken,
   issueAppSessionToken,
@@ -101,10 +107,23 @@ export default async function handler(req, res) {
         ]);
 
         const isAdmin = isAdminEmail(user.email, settings);
+        const enrollments = students
+          .filter((s) => String(s.Student_Gmail || '').trim().toLowerCase() === user.email)
+          .map((s) => ({
+            ...s,
+            Series_ID: resolveStudentSeriesId(s),
+          }));
+
+        const requestedSeriesId = String(req.query.seriesId || '').trim();
         const student =
-          students.find(
-            (s) => String(s.Student_Gmail || '').trim().toLowerCase() === user.email,
-          ) || null;
+          (requestedSeriesId
+            ? enrollments.find((s) => s.Series_ID === requestedSeriesId)
+            : null) ||
+          enrollments.find((s) => s.Payment_Status === 'Active') ||
+          enrollments[0] ||
+          null;
+
+        const activeSeriesId = student ? student.Series_ID : '';
 
         const unlockedSet = new Set(
           student && student.Payment_Status === 'Active'
@@ -130,6 +149,8 @@ export default async function handler(req, res) {
           user,
           isAdmin,
           student,
+          enrollments,
+          activeSeriesId,
           settings: {
             DuitNow_QR_Image_URL: settings.DuitNow_QR_Image_URL || '',
             Announcement_Banner: settings.Announcement_Banner || '',
@@ -159,12 +180,15 @@ export default async function handler(req, res) {
           getAttendance(),
         ]);
 
-        const activeStudents = students.filter((s) => s.Payment_Status === 'Active');
-        const pendingStudents = students.filter((s) => s.Payment_Status === 'Pending');
-        const rejectedStudents = students.filter((s) => s.Payment_Status === 'Rejected');
+        const enrichedStudents = students.map((s) => ({
+          ...s,
+          Series_ID: resolveStudentSeriesId(s),
+        }));
 
-        const seriesSessionCount =
-          sessions.filter((s) => Number(s.Session_No) >= 1 && Number(s.Session_No) <= 6).length || 6;
+        const activeStudents = enrichedStudents.filter((s) => s.Payment_Status === 'Active');
+        const pendingStudents = enrichedStudents.filter((s) => s.Payment_Status === 'Pending');
+        const rejectedStudents = enrichedStudents.filter((s) => s.Payment_Status === 'Rejected');
+
         const totalRevenueRM =
           Math.round(
             activeStudents.reduce(
@@ -173,7 +197,7 @@ export default async function handler(req, res) {
                 calculatePackagePrice(
                   s.Selected_Package,
                   s.Unlocked_Sessions,
-                  seriesSessionCount,
+                  getSeriesSessionCount(s.Series_ID),
                 ),
               0,
             ) * 100,
@@ -186,7 +210,7 @@ export default async function handler(req, res) {
                 calculatePackagePrice(
                   s.Selected_Package,
                   s.Unlocked_Sessions,
-                  seriesSessionCount,
+                  getSeriesSessionCount(s.Series_ID),
                 ),
               0,
             ) * 100,
@@ -214,7 +238,7 @@ export default async function handler(req, res) {
 
         return res.status(200).json({
           isMockMode,
-          students,
+          students: enrichedStudents,
           sessions,
           attendance,
           settings,
@@ -265,6 +289,7 @@ export default async function handler(req, res) {
           Selected_Package,
           Unlocked_Sessions,
           Receipt_Drive_URL,
+          Series_ID,
         } = body;
 
         if (
@@ -284,12 +309,22 @@ export default async function handler(req, res) {
           return res.status(400).json({ error: 'Format Emel Gmail Pelajar tidak sah.' });
         }
 
+        const targetSeriesId = resolveStudentSeriesId({
+          Series_ID,
+          Selected_Package,
+          Unlocked_Sessions: formatUnlockedSessions(Unlocked_Sessions),
+        });
+        const targetSeries = getSeriesById(targetSeriesId);
+
         const normalizedForm = Form_Level === 'F3' ? 'F3' : 'F4';
-        const formattedSessions = formatUnlockedSessions(Unlocked_Sessions);
+        const seriesScopedSessions = parseUnlockedSessions(Unlocked_Sessions).filter((n) =>
+          isSessionInSeries(targetSeriesId, n),
+        );
+        const formattedSessions = formatUnlockedSessions(seriesScopedSessions);
         if (!formattedSessions) {
           return res
             .status(400)
-            .json({ error: 'Sila pilih sekurang-kurangnya satu sesi bengkel.' });
+            .json({ error: `Sila pilih sekurang-kurangnya satu sesi di dalam ${targetSeries.code}.` });
         }
 
         if (!Receipt_Drive_URL?.trim()) {
@@ -300,15 +335,17 @@ export default async function handler(req, res) {
 
         const existingStudents = await getStudents();
         const duplicate = existingStudents.find(
-          (s) => String(s.Student_Gmail || '').trim().toLowerCase() === email,
+          (s) =>
+            String(s.Student_Gmail || '').trim().toLowerCase() === email &&
+            resolveStudentSeriesId(s) === targetSeriesId,
         );
 
         if (duplicate && duplicate.Payment_Status !== 'Rejected') {
           return res.status(409).json({
             error:
               duplicate.Payment_Status === 'Active'
-                ? 'Emel Gmail ini telah berdaftar dan aktif. Sila terus log masuk ke Portal Pelajar.'
-                : 'Pendaftaran untuk Emel Gmail ini sedang dalam semakan Cikgu Hafreez.',
+                ? `Emel Gmail ini telah berdaftar dan aktif untuk ${targetSeries.code}. Sila terus log masuk ke Portal Pelajar.`
+                : `Pendaftaran untuk ${targetSeries.code} dengan Emel Gmail ini sedang dalam semakan Cikgu Hafreez.`,
           });
         }
 
@@ -323,6 +360,7 @@ export default async function handler(req, res) {
             Payment_Status: 'Pending',
             Receipt_Drive_URL: Receipt_Drive_URL.trim(),
             Registered_At: new Date().toISOString(),
+            Series_ID: targetSeriesId,
           });
           return res.status(200).json({
             isMockMode,
@@ -346,6 +384,7 @@ export default async function handler(req, res) {
           Payment_Status: 'Pending',
           Receipt_Drive_URL: Receipt_Drive_URL.trim(),
           Registered_At: new Date().toISOString(),
+          Series_ID: targetSeriesId,
         };
 
         const created = await appendStudent(newStudent);
@@ -375,9 +414,12 @@ export default async function handler(req, res) {
         ]);
 
         const isAdmin = isAdminEmail(user.email, settings);
-        const student = students.find(
+        const matchingEnrollments = students.filter(
           (s) => String(s.Student_Gmail || '').trim().toLowerCase() === user.email,
         );
+        const student =
+          matchingEnrollments.find((s) => isSessionInStudentSeries(s, sessionNo)) ||
+          matchingEnrollments[0];
 
         const session = sessions.find((s) => Number(s.Session_No) === sessionNo);
         if (!session) {
@@ -453,9 +495,12 @@ export default async function handler(req, res) {
         ]);
 
         const isAdmin = isAdminEmail(user.email, settings);
-        const student = students.find(
+        const matchingEnrollments = students.filter(
           (s) => String(s.Student_Gmail || '').trim().toLowerCase() === user.email,
         );
+        const student =
+          matchingEnrollments.find((s) => isSessionInStudentSeries(s, sessionNo)) ||
+          matchingEnrollments[0];
         const session = sessions.find((s) => Number(s.Session_No) === sessionNo);
 
         if (!session) {
@@ -525,7 +570,17 @@ export default async function handler(req, res) {
           patch.Payment_Status = Payment_Status;
         }
         if (Unlocked_Sessions !== undefined) {
-          patch.Unlocked_Sessions = formatUnlockedSessions(Unlocked_Sessions);
+          const allStudents = await getStudents();
+          const targetStudent = allStudents.find((s) => s.Student_ID === studentId);
+          if (targetStudent) {
+            const targetSeriesId = resolveStudentSeriesId(targetStudent);
+            const scoped = parseUnlockedSessions(Unlocked_Sessions).filter((n) =>
+              isSessionInSeries(targetSeriesId, n),
+            );
+            patch.Unlocked_Sessions = formatUnlockedSessions(scoped);
+          } else {
+            patch.Unlocked_Sessions = formatUnlockedSessions(Unlocked_Sessions);
+          }
         }
 
         const updated = await updateStudentById(studentId, patch);
