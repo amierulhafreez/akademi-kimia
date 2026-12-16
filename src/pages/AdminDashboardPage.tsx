@@ -43,6 +43,7 @@ import {
   SERIES_CATALOG,
   getSeriesById,
   getSeriesForSession,
+  isEligibleForNotaKimiaVip,
   isSessionInSeries,
   parseUnlockedList,
   resolveStudentSeriesId,
@@ -918,9 +919,16 @@ export function AdminDashboardPage({
                       </span>
                     </td>
                     <td className="py-3.5 pr-4">
-                      <span className="mb-1 inline-block rounded-md bg-[#0F172A] px-2 py-0.5 font-mono text-[10px] font-extrabold text-[#F59E0B]">
-                        {studentSeries.code}
-                      </span>
+                      <div className="mb-1 flex flex-wrap items-center gap-1.5">
+                        <span className="inline-block rounded-md bg-[#0F172A] px-2 py-0.5 font-mono text-[10px] font-extrabold text-[#F59E0B]">
+                          {studentSeries.code}
+                        </span>
+                        {isEligibleForNotaKimiaVip(student, catalog) && (
+                          <span className="inline-block rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
+                            ⭐ VIP Nota Kimia
+                          </span>
+                        )}
+                      </div>
                       <p className="font-semibold text-[#0F172A]">
                         {student.Selected_Package}
                       </p>

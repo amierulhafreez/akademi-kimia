@@ -382,3 +382,21 @@ export function resolveStudentSeriesId(
   );
   return matchedByCodeOrTitle ? matchedByCodeOrTitle.id : list[0].id;
 }
+
+export function isEligibleForNotaKimiaVip(
+  student?: {
+    Payment_Status?: string;
+    Series_ID?: string;
+    Selected_Package?: string;
+    Unlocked_Sessions?: string;
+  } | null,
+  catalog: SeriesDefinition[] = SERIES_CATALOG,
+): boolean {
+  if (!student || student.Payment_Status !== 'Active') return false;
+  const seriesId = resolveStudentSeriesId(student, catalog);
+  if (seriesId !== 'siri-persediaan-f4-f5') return false;
+  const siri1 = getSeriesById('siri-persediaan-f4-f5', catalog);
+  const requiredNos = siri1?.sessionNos?.length ? siri1.sessionNos : [1, 2, 3, 4, 5, 6];
+  const unlocked = parseUnlockedList(student.Unlocked_Sessions || '');
+  return requiredNos.every((no) => unlocked.includes(no));
+}

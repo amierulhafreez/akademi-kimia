@@ -28,7 +28,11 @@ import {
   watchSessionRecording,
 } from '../lib/api';
 import { generateCertificatePdf } from '../lib/certificate';
-import { getSeriesById, resolveStudentSeriesId } from '../data/curriculum';
+import {
+  getSeriesById,
+  isEligibleForNotaKimiaVip,
+  resolveStudentSeriesId,
+} from '../data/curriculum';
 import type { PackageId, StudentDashboardResponse } from '../types';
 
 interface StudentPortalPageProps {
@@ -262,6 +266,7 @@ export function StudentPortalPage({
   const activeSeries = data?.student
     ? getSeriesById(resolveStudentSeriesId(data.student, catalog), catalog)
     : null;
+  const hasNotaKimiaVip = isEligibleForNotaKimiaVip(data?.student, catalog);
 
   const seriesSwitcherBar =
     enrollments.length > 1 ? (
@@ -412,6 +417,17 @@ export function StudentPortalPage({
               <span className="rounded-full bg-[#0F172A] px-3 py-1 text-xs font-extrabold text-[#F59E0B]">
                 {activeSeries.code} • {activeSeries.shortTitle}
               </span>
+            )}
+            {hasNotaKimiaVip && (
+              <a
+                href="https://notakimia.cikguhafreez.my"
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-full border border-amber-300 bg-amber-50 px-3 py-1 text-xs font-extrabold text-amber-900 transition hover:bg-amber-100"
+              >
+                <Sparkles className="h-3.5 w-3.5 text-[#F59E0B]" />
+                VIP Percuma Nota Kimia Aktif →
+              </a>
             )}
             <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">
               {student.Form_Level === 'F3' ? 'Tingkatan 3' : 'Tingkatan 4'} •{' '}

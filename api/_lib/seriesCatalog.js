@@ -162,3 +162,13 @@ export function resolveStudentSeriesId(student, catalog = SERIES_DEFINITIONS) {
   );
   return matchedByText ? matchedByText.id : list[0].id;
 }
+
+export function isEligibleForNotaKimiaVip(student, catalog = SERIES_DEFINITIONS) {
+  if (!student || student.Payment_Status !== 'Active') return false;
+  const seriesId = resolveStudentSeriesId(student, catalog);
+  if (seriesId !== 'siri-persediaan-f4-f5') return false;
+  const siri1 = getSeriesById('siri-persediaan-f4-f5', catalog);
+  const requiredNos = siri1?.sessionNos?.length ? siri1.sessionNos : [1, 2, 3, 4, 5, 6];
+  const unlocked = parseSessionList(student.Unlocked_Sessions);
+  return requiredNos.every((no) => unlocked.includes(no));
+}

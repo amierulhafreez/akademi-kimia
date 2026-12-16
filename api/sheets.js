@@ -21,6 +21,7 @@ import {
   computeSessionOccupancy,
   getSeriesById,
   getSeriesSessionCount,
+  isEligibleForNotaKimiaVip,
   isSessionInSeries,
   parseSeriesCatalog,
   resolveStudentSeriesId,
@@ -83,11 +84,42 @@ function generateSequentialId(prefix, existingIds) {
 }
 
 export default async function handler(req, res) {
+  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
+  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
+  if (req.method === 'OPTIONS') {
+    return res.status(200).end();
+  }
+
   const isMockMode = !isGoogleSheetsConfigured();
   const action = req.query?.action || req.body?.action || '';
 
   try {
     if (req.method === 'GET') {
+      if (action === 'check-vip') {
+        const email = String(req.query?.email || '')
+          .trim()
+          .toLowerCase();
+        if (!email || !email.includes('@')) {
+          return res.status(200).json({ isVip: false });
+        }
+        const [students, settings] = await Promise.all([getStudents(), getSettings()]);
+        const seriesCatalog = parseSeriesCatalog(settings);
+        const eligible = students.find(
+          (s) =>
+            String(s.Student_Gmail || '').trim().toLowerCase() === email &&
+            isEligibleForNotaKimiaVip(s, seriesCatalog),
+        );
+        if (!eligible) {
+          return res.status(200).json({ isVip: false });
+        }
+        return res.status(200).json({
+          isVip: true,
+          studentId: eligible.Student_ID,
+          note: 'VIP Percuma — Pakej Penuh Siri 01 Akademi Kimia',
+        });
+      }
+
       if (action === 'public') {
         const [sessions, settings, students] = await Promise.all([
           getSessions(),
