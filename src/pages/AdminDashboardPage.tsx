@@ -618,22 +618,42 @@ export function AdminDashboardPage({
   }
 
   if (error) {
+    const isQuotaOrTransient =
+      error.toLowerCase().includes('quota') ||
+      error.toLowerCase().includes('rate') ||
+      error.toLowerCase().includes('timeout');
     return (
       <main className="mx-auto max-w-2xl px-4 py-16">
         <div className="glass-card p-8 text-center">
           <ShieldAlert className="mx-auto h-12 w-12 text-[#DC2626]" />
           <h2 className="mt-3 text-xl font-extrabold text-[#0F172A]">
-            Akses Admin Tidak Dibenarkan
+            {isQuotaOrTransient
+              ? 'Pelayan Google Sheets Sibuk Sementara'
+              : 'Akses Admin Tidak Dibenarkan'}
           </h2>
-          <p className="mt-1.5 text-sm text-slate-600">{error}</p>
+          <p className="mt-1.5 text-sm text-slate-600">
+            {isQuotaOrTransient
+              ? 'Had bacaan sementara Google Sheets dicapai. Sila tunggu beberapa saat dan tekan Cuba Lagi.'
+              : error}
+          </p>
           <div className="mt-5 flex justify-center gap-3">
-            <button
-              type="button"
-              onClick={onOpenLogin}
-              className="rounded-xl bg-[#0F172A] px-5 py-2.5 text-sm font-bold text-white"
-            >
-              Tukar Akaun
-            </button>
+            {isQuotaOrTransient ? (
+              <button
+                type="button"
+                onClick={loadOverview}
+                className="rounded-xl bg-[#2563EB] px-5 py-2.5 text-sm font-bold text-white hover:bg-blue-700"
+              >
+                Cuba Lagi
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={onOpenLogin}
+                className="rounded-xl bg-[#0F172A] px-5 py-2.5 text-sm font-bold text-white"
+              >
+                Tukar Akaun
+              </button>
+            )}
           </div>
         </div>
       </main>

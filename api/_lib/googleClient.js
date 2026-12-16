@@ -152,16 +152,57 @@ function parseBool(val) {
   return s === 'true' || s === '1' || s === 'yes' || s === 'ya';
 }
 
+// Short-TTL in-memory cache + in-flight deduplication to stay well under Google Sheets' 60 read/min quota
+const CACHE_TTL_MS = 20_000;
+const sheetCache = new Map();
+const inFlightReads = new Map();
+
+function invalidateCache(key) {
+  sheetCache.delete(key);
+}
+
+async function cachedRead(key, fetcher, ttlMs = CACHE_TTL_MS) {
+  const cached = sheetCache.get(key);
+  const now = Date.now();
+  if (cached && now - cached.ts < ttlMs) {
+    return structuredClone(cached.data);
+  }
+  if (inFlightReads.has(key)) {
+    const shared = await inFlightReads.get(key);
+    return structuredClone(shared);
+  }
+  const promise = (async () => {
+    try {
+      const data = await fetcher();
+      sheetCache.set(key, { data, ts: Date.now() });
+      return data;
+    } catch (err) {
+      if (cached) {
+        console.warn(`[googleClient] Returning stale cache for "${key}" after error:`, err?.message);
+        return cached.data;
+      }
+      throw err;
+    } finally {
+      inFlightReads.delete(key);
+    }
+  })();
+  inFlightReads.set(key, promise);
+  const result = await promise;
+  return structuredClone(result);
+}
+
 export async function getStudents() {
   if (!isGoogleSheetsConfigured()) {
     return structuredClone(mockDb.students);
   }
-  const sheets = getSheetsApi();
-  const res = await sheets.spreadsheets.values.get({
-    spreadsheetId: process.env.GOOGLE_SHEET_ID,
-    range: 'Students!A1:M',
+  return cachedRead('students', async () => {
+    const sheets = getSheetsApi();
+    const res = await sheets.spreadsheets.values.get({
+      spreadsheetId: process.env.GOOGLE_SHEET_ID,
+      range: 'Students!A1:M',
+    });
+    return rowsToObjects(res.data.values || [], SHEET_HEADERS.Students);
   });
-  return rowsToObjects(res.data.values || [], SHEET_HEADERS.Students);
 }
 
 export async function appendStudent(student) {
@@ -184,6 +225,7 @@ export async function appendStudent(student) {
       values: [objectToRow(cleanStudent, SHEET_HEADERS.Students)],
     },
   });
+  invalidateCache('students');
   return cleanStudent;
 }
 
@@ -229,6 +271,7 @@ export async function updateStudentById(studentId, patch) {
       values: [objectToRow(updated, SHEET_HEADERS.Students)],
     },
   });
+  invalidateCache('students');
   return updated;
 }
 
@@ -238,19 +281,21 @@ export async function getSessions() {
       (a, b) => Number(a.Session_No) - Number(b.Session_No),
     );
   }
-  const sheets = getSheetsApi();
-  const res = await sheets.spreadsheets.values.get({
-    spreadsheetId: process.env.GOOGLE_SHEET_ID,
-    range: 'Sessions!A1:L',
+  return cachedRead('sessions', async () => {
+    const sheets = getSheetsApi();
+    const res = await sheets.spreadsheets.values.get({
+      spreadsheetId: process.env.GOOGLE_SHEET_ID,
+      range: 'Sessions!A1:L',
+    });
+    const list = rowsToObjects(res.data.values || [], SHEET_HEADERS.Sessions);
+    return list
+      .map((s) => ({
+        ...s,
+        Session_No: Number(s.Session_No),
+        Is_Live_Open: parseBool(s.Is_Live_Open),
+      }))
+      .sort((a, b) => a.Session_No - b.Session_No);
   });
-  const list = rowsToObjects(res.data.values || [], SHEET_HEADERS.Sessions);
-  return list
-    .map((s) => ({
-      ...s,
-      Session_No: Number(s.Session_No),
-      Is_Live_Open: parseBool(s.Is_Live_Open),
-    }))
-    .sort((a, b) => a.Session_No - b.Session_No);
 }
 
 export async function updateSessionByNo(sessionNo, patch) {
@@ -298,6 +343,7 @@ export async function updateSessionByNo(sessionNo, patch) {
       values: [objectToRow(updated, SHEET_HEADERS.Sessions)],
     },
   });
+  invalidateCache('sessions');
   return {
     ...updated,
     Is_Live_Open: parseBool(updated.Is_Live_Open),
@@ -336,6 +382,7 @@ export async function appendSession(session) {
       values: [objectToRow(cleanSession, SHEET_HEADERS.Sessions)],
     },
   });
+  invalidateCache('sessions');
   return cleanSession;
 }
 
@@ -370,6 +417,7 @@ export async function deleteSessionByNo(sessionNo) {
       values: remaining.length > 0 ? remaining : [header],
     },
   });
+  invalidateCache('sessions');
   return true;
 }
 
@@ -377,15 +425,17 @@ export async function getAttendance() {
   if (!isGoogleSheetsConfigured()) {
     return structuredClone(mockDb.attendance);
   }
-  const sheets = getSheetsApi();
-  const res = await sheets.spreadsheets.values.get({
-    spreadsheetId: process.env.GOOGLE_SHEET_ID,
-    range: 'Attendance!A1:F',
+  return cachedRead('attendance', async () => {
+    const sheets = getSheetsApi();
+    const res = await sheets.spreadsheets.values.get({
+      spreadsheetId: process.env.GOOGLE_SHEET_ID,
+      range: 'Attendance!A1:F',
+    });
+    return rowsToObjects(res.data.values || [], SHEET_HEADERS.Attendance).map((a) => ({
+      ...a,
+      Session_No: Number(a.Session_No),
+    }));
   });
-  return rowsToObjects(res.data.values || [], SHEET_HEADERS.Attendance).map((a) => ({
-    ...a,
-    Session_No: Number(a.Session_No),
-  }));
 }
 
 export async function appendAttendance(record) {
@@ -402,6 +452,7 @@ export async function appendAttendance(record) {
       values: [objectToRow(record, SHEET_HEADERS.Attendance)],
     },
   });
+  invalidateCache('attendance');
   return record;
 }
 
@@ -409,21 +460,23 @@ export async function getSettings() {
   if (!isGoogleSheetsConfigured()) {
     return structuredClone(mockDb.settings);
   }
-  const sheets = getSheetsApi();
-  const res = await sheets.spreadsheets.values.get({
-    spreadsheetId: process.env.GOOGLE_SHEET_ID,
-    range: 'Settings!A1:E2',
+  return cachedRead('settings', async () => {
+    const sheets = getSheetsApi();
+    const res = await sheets.spreadsheets.values.get({
+      spreadsheetId: process.env.GOOGLE_SHEET_ID,
+      range: 'Settings!A1:E2',
+    });
+    const list = rowsToObjects(res.data.values || [], SHEET_HEADERS.Settings);
+    return (
+      list[0] || {
+        Admin_Emails: process.env.ADMIN_EMAILS || 'amierulhafreez@gmail.com,cikguhafreez@gmail.com',
+        DuitNow_QR_Image_URL: '',
+        Announcement_Banner: '',
+        Visitor_Count: '0',
+        Series_Catalog_JSON: '',
+      }
+    );
   });
-  const list = rowsToObjects(res.data.values || [], SHEET_HEADERS.Settings);
-  return (
-    list[0] || {
-      Admin_Emails: process.env.ADMIN_EMAILS || 'amierulhafreez@gmail.com,cikguhafreez@gmail.com',
-      DuitNow_QR_Image_URL: '',
-      Announcement_Banner: '',
-      Visitor_Count: '0',
-      Series_Catalog_JSON: '',
-    }
-  );
 }
 
 export async function updateSettings(patch) {
@@ -448,6 +501,7 @@ export async function updateSettings(patch) {
       values: [SHEET_HEADERS.Settings, objectToRow(updated, SHEET_HEADERS.Settings)],
     },
   });
+  invalidateCache('settings');
   return updated;
 }
 

@@ -97,6 +97,7 @@ export default async function handler(req, res) {
   try {
     if (req.method === 'GET') {
       if (action === 'check-vip') {
+        res.setHeader('Cache-Control', 'public, s-maxage=30, stale-while-revalidate=60');
         const email = String(req.query?.email || '')
           .trim()
           .toLowerCase();
@@ -121,6 +122,7 @@ export default async function handler(req, res) {
       }
 
       if (action === 'public') {
+        res.setHeader('Cache-Control', 'public, s-maxage=15, stale-while-revalidate=30');
         const [sessions, settings, students] = await Promise.all([
           getSessions(),
           getSettings(),
