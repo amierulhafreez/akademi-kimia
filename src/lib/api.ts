@@ -130,6 +130,7 @@ export interface RegisterStudentPayload {
   Form_Level: FormLevel;
   School_Name: string;
   Student_Gmail: string;
+  Parent_Name?: string;
   Parent_WhatsApp: string;
   Selected_Package: string;
   Unlocked_Sessions: number[];

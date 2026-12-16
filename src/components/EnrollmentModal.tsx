@@ -79,6 +79,7 @@ export function EnrollmentModal({
   const [formLevel, setFormLevel] = useState<FormLevel>('F4');
   const [schoolName, setSchoolName] = useState('');
   const [studentGmail, setStudentGmail] = useState(prefillEmail);
+  const [parentName, setParentName] = useState('');
   const [parentWhatsapp, setParentWhatsapp] = useState('');
   const [receiptFile, setReceiptFile] = useState<File | null>(null);
   const [submitting, setSubmitting] = useState(false);
@@ -221,6 +222,7 @@ export function EnrollmentModal({
         Form_Level: formLevel,
         School_Name: schoolName.trim(),
         Student_Gmail: studentGmail.trim().toLowerCase(),
+        Parent_Name: parentName.trim(),
         Parent_WhatsApp: parentWhatsapp.trim(),
         Selected_Package: packageLabel,
         Unlocked_Sessions: selectedSessions,
@@ -538,7 +540,7 @@ export function EnrollmentModal({
                   />
                 </div>
 
-                <div>
+                <div className="sm:col-span-2">
                   <label className="mb-1 block text-xs font-semibold text-slate-700">
                     Emel Gmail Pelajar (Untuk Log Masuk Portal) *
                   </label>
@@ -548,6 +550,20 @@ export function EnrollmentModal({
                     value={studentGmail}
                     onChange={(e) => setStudentGmail(e.target.value)}
                     placeholder="Contoh: pelajar.kimia@gmail.com"
+                    className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+                  />
+                </div>
+
+                <div>
+                  <label className="mb-1 block text-xs font-semibold text-slate-700">
+                    Nama Ibu / Bapa / Waris *
+                  </label>
+                  <input
+                    required
+                    type="text"
+                    value={parentName}
+                    onChange={(e) => setParentName(e.target.value)}
+                    placeholder="Contoh: Puan Norazlina binti Ahmad"
                     className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm"
                   />
                 </div>

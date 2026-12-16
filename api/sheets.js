@@ -31,6 +31,7 @@ import {
   issueAppSessionToken,
   isAdminEmail,
 } from './_lib/auth.js';
+import { sendRegistrationTelegramNotification } from './_lib/telegram.js';
 
 function sanitizePublicSession(session, occupancy = {}) {
   const sessionNo = Number(session.Session_No);
@@ -312,6 +313,7 @@ export default async function handler(req, res) {
           Form_Level,
           School_Name,
           Student_Gmail,
+          Parent_Name,
           Parent_WhatsApp,
           Selected_Package,
           Unlocked_Sessions,
@@ -395,6 +397,36 @@ export default async function handler(req, res) {
           });
         }
 
+        const totalFeeRM = calculatePackagePrice(
+          Selected_Package.trim(),
+          formattedSessions,
+          getSeriesSessionCount(targetSeriesId, seriesCatalog),
+        );
+
+        const notifyTelegram = async (studentRecord, isResubmission) => {
+          try {
+            await sendRegistrationTelegramNotification({
+              studentId: studentRecord.Student_ID,
+              fullName: studentRecord.Full_Name,
+              formLevel: studentRecord.Form_Level,
+              schoolName: studentRecord.School_Name,
+              studentGmail: studentRecord.Student_Gmail,
+              parentName: Parent_Name?.trim() || '',
+              parentWhatsapp: studentRecord.Parent_WhatsApp,
+              seriesCode: targetSeries.code,
+              seriesTitle: targetSeries.title,
+              selectedPackage: studentRecord.Selected_Package,
+              unlockedSessions: studentRecord.Unlocked_Sessions,
+              sessionCount: seriesScopedSessions.length,
+              totalFeeRM,
+              receiptUrl: studentRecord.Receipt_Drive_URL,
+              isResubmission,
+            });
+          } catch (tgErr) {
+            console.error('[Telegram] Gagal menghantar notifikasi:', tgErr);
+          }
+        };
+
         if (duplicate && duplicate.Payment_Status === 'Rejected') {
           const updated = await updateStudentById(duplicate.Student_ID, {
             Full_Name: Full_Name.trim(),
@@ -408,6 +440,7 @@ export default async function handler(req, res) {
             Registered_At: new Date().toISOString(),
             Series_ID: targetSeriesId,
           });
+          await notifyTelegram(updated, true);
           return res.status(200).json({
             isMockMode,
             student: updated,
@@ -434,6 +467,7 @@ export default async function handler(req, res) {
         };
 
         const created = await appendStudent(newStudent);
+        await notifyTelegram(created, false);
         return res.status(201).json({
           isMockMode,
           student: created,
