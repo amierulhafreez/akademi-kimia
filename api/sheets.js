@@ -432,6 +432,7 @@ export default async function handler(req, res) {
             Full_Name: Full_Name.trim(),
             Form_Level: normalizedForm,
             School_Name: School_Name.trim(),
+            Parent_Name: Parent_Name?.trim() || '',
             Parent_WhatsApp: Parent_WhatsApp.trim(),
             Selected_Package: Selected_Package.trim(),
             Unlocked_Sessions: formattedSessions,
@@ -457,6 +458,7 @@ export default async function handler(req, res) {
           Form_Level: normalizedForm,
           School_Name: School_Name.trim(),
           Student_Gmail: email,
+          Parent_Name: Parent_Name?.trim() || '',
           Parent_WhatsApp: Parent_WhatsApp.trim(),
           Selected_Package: Selected_Package.trim(),
           Unlocked_Sessions: formattedSessions,
@@ -836,6 +838,57 @@ export default async function handler(req, res) {
         return res.status(200).json({ isMockMode, seriesCatalog: nextCatalog });
       }
 
+      if (action === 'admin-sync-telegram') {
+        const user = await verifyUserFromRequest(req);
+        if (!user) return res.status(401).json({ error: 'Log masuk diperlukan.' });
+        const settings = await getSettings();
+        if (!isAdminEmail(user.email, settings)) {
+          return res.status(403).json({ error: 'Akses ditolak.' });
+        }
+
+        if (!process.env.TELEGRAM_BOT_TOKEN?.trim() || !process.env.TELEGRAM_CHAT_ID?.trim()) {
+          return res.status(400).json({
+            error:
+              'Bot Telegram belum dikonfigurasi. Sila isi TELEGRAM_BOT_TOKEN dan TELEGRAM_CHAT_ID dalam Vercel terlebih dahulu.',
+          });
+        }
+
+        const students = await getStudents();
+        const seriesCatalog = parseSeriesCatalog(settings);
+        let sentCount = 0;
+
+        for (const s of students) {
+          const sSeriesId = resolveStudentSeriesId(s, seriesCatalog);
+          const sSeries = getSeriesById(sSeriesId, seriesCatalog);
+          const unlockedList = parseUnlockedSessions(s.Unlocked_Sessions);
+          const feeRM = calculatePackagePrice(
+            s.Selected_Package,
+            s.Unlocked_Sessions,
+            getSeriesSessionCount(sSeriesId, seriesCatalog),
+          );
+          await sendRegistrationTelegramNotification({
+            studentId: s.Student_ID,
+            fullName: s.Full_Name,
+            formLevel: s.Form_Level,
+            schoolName: s.School_Name,
+            studentGmail: s.Student_Gmail,
+            parentName: s.Parent_Name || '',
+            parentWhatsapp: s.Parent_WhatsApp,
+            seriesCode: sSeries.code,
+            seriesTitle: sSeries.title,
+            selectedPackage: `${s.Selected_Package} [${s.Payment_Status}]`,
+            unlockedSessions: s.Unlocked_Sessions,
+            sessionCount: unlockedList.length,
+            totalFeeRM: feeRM,
+            receiptUrl: s.Receipt_Drive_URL,
+            isResubmission: false,
+          });
+          sentCount += 1;
+        }
+
+        return res.status(200).json({ isMockMode, sentCount });
+      }
+
       if (action === 'admin-create-session') {
         const user = await verifyUserFromRequest(req);
         if (!user) return res.status(401).json({ error: 'Log masuk diperlukan.' });
@@ -934,6 +987,57 @@ export default async function handler(req, res) {
         }
 
         return res.status(200).json({ isMockMode, seriesCatalog: nextCatalog });
+      }
+
+      if (action === 'admin-sync-telegram') {
+        const user = await verifyUserFromRequest(req);
+        if (!user) return res.status(401).json({ error: 'Log masuk diperlukan.' });
+        const settings = await getSettings();
+        if (!isAdminEmail(user.email, settings)) {
+          return res.status(403).json({ error: 'Akses ditolak.' });
+        }
+
+        if (!process.env.TELEGRAM_BOT_TOKEN?.trim() || !process.env.TELEGRAM_CHAT_ID?.trim()) {
+          return res.status(400).json({
+            error:
+              'Bot Telegram belum dikonfigurasi. Sila isi TELEGRAM_BOT_TOKEN dan TELEGRAM_CHAT_ID dalam Vercel terlebih dahulu.',
+          });
+        }
+
+        const students = await getStudents();
+        const seriesCatalog = parseSeriesCatalog(settings);
+        let sentCount = 0;
+
+        for (const s of students) {
+          const sSeriesId = resolveStudentSeriesId(s, seriesCatalog);
+          const sSeries = getSeriesById(sSeriesId, seriesCatalog);
+          const unlockedList = parseUnlockedSessions(s.Unlocked_Sessions);
+          const feeRM = calculatePackagePrice(
+            s.Selected_Package,
+            s.Unlocked_Sessions,
+            getSeriesSessionCount(sSeriesId, seriesCatalog),
+          );
+          await sendRegistrationTelegramNotification({
+            studentId: s.Student_ID,
+            fullName: s.Full_Name,
+            formLevel: s.Form_Level,
+            schoolName: s.School_Name,
+            studentGmail: s.Student_Gmail,
+            parentName: s.Parent_Name || '',
+            parentWhatsapp: s.Parent_WhatsApp,
+            seriesCode: sSeries.code,
+            seriesTitle: sSeries.title,
+            selectedPackage: `${s.Selected_Package} [${s.Payment_Status}]`,
+            unlockedSessions: s.Unlocked_Sessions,
+            sessionCount: unlockedList.length,
+            totalFeeRM: feeRM,
+            receiptUrl: s.Receipt_Drive_URL,
+            isResubmission: false,
+          });
+          sentCount += 1;
+        }
+
+        return res.status(200).json({ isMockMode, sentCount });
       }
 
       return res.status(400).json({ error: 'Parameter action POST tidak sah.' });

@@ -41,6 +41,7 @@ export interface StudentRecord {
   Receipt_Drive_URL: string;
   Registered_At: string;
   Series_ID?: string;
+  Parent_Name?: string;
 }
 
 export interface PublicSession {

@@ -20,6 +20,7 @@ export const SHEET_HEADERS = {
     'Receipt_Drive_URL',
     'Registered_At',
     'Series_ID',
+    'Parent_Name',
   ],
   Sessions: [
     'Session_No',
@@ -158,7 +159,7 @@ export async function getStudents() {
   const sheets = getSheetsApi();
   const res = await sheets.spreadsheets.values.get({
     spreadsheetId: process.env.GOOGLE_SHEET_ID,
-    range: 'Students!A1:L',
+    range: 'Students!A1:M',
   });
   return rowsToObjects(res.data.values || [], SHEET_HEADERS.Students);
 }
@@ -177,7 +178,7 @@ export async function appendStudent(student) {
   const sheets = getSheetsApi();
   await sheets.spreadsheets.values.append({
     spreadsheetId: process.env.GOOGLE_SHEET_ID,
-    range: 'Students!A:L',
+    range: 'Students!A:M',
     valueInputOption: 'USER_ENTERED',
     requestBody: {
       values: [objectToRow(cleanStudent, SHEET_HEADERS.Students)],
@@ -204,7 +205,7 @@ export async function updateStudentById(studentId, patch) {
   const sheets = getSheetsApi();
   const res = await sheets.spreadsheets.values.get({
     spreadsheetId: process.env.GOOGLE_SHEET_ID,
-    range: 'Students!A1:L',
+    range: 'Students!A1:M',
   });
   const rows = res.data.values || [];
   const rowIndex = rows.findIndex((r, i) => i > 0 && r[0] === studentId);
@@ -222,7 +223,7 @@ export async function updateStudentById(studentId, patch) {
   const sheetRowNumber = rowIndex + 1;
   await sheets.spreadsheets.values.update({
     spreadsheetId: process.env.GOOGLE_SHEET_ID,
-    range: `Students!A${sheetRowNumber}:L${sheetRowNumber}`,
+    range: `Students!A${sheetRowNumber}:M${sheetRowNumber}`,
     valueInputOption: 'USER_ENTERED',
     requestBody: {
       values: [objectToRow(updated, SHEET_HEADERS.Students)],

@@ -268,3 +268,14 @@ export async function adminDeleteSession(
   });
   return parseJsonResponse<{ seriesCatalog: SeriesDefinition[] }>(res);
 }
+
+export async function adminSyncStudentsToTelegram(
+  token: string,
+): Promise<{ sentCount: number }> {
+  const res = await fetch('/api/sheets?action=admin-sync-telegram', {
+    method: 'POST',
+    headers: authHeaders(token),
+    body: JSON.stringify({ action: 'admin-sync-telegram' }),
+  });
+  return parseJsonResponse<{ sentCount: number }>(res);
+}

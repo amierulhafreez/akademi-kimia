@@ -14,6 +14,7 @@ import {
   Radio,
   RefreshCw,
   Save,
+  Send,
   Settings,
   ShieldAlert,
   ShieldCheck,
@@ -31,6 +32,7 @@ import {
   adminDeleteSeries,
   adminDeleteSession,
   adminSaveSeries,
+  adminSyncStudentsToTelegram,
   adminUpdateSession,
   adminUpdateSettings,
   adminUpdateStudent,
@@ -94,6 +96,7 @@ export function AdminDashboardPage({
     Announcement_Banner: '',
   });
   const [savingSettings, setSavingSettings] = useState(false);
+  const [syncingTelegram, setSyncingTelegram] = useState(false);
 
   // Series CRUD modal state
   const [seriesModalOpen, setSeriesModalOpen] = useState(false);
@@ -300,6 +303,25 @@ export function AdminDashboardPage({
       showToast(err instanceof Error ? err.message : 'Gagal menyimpan sesi.', 'error');
     } finally {
       setSavingSessionNo(null);
+    }
+  };
+
+  const handleSyncTelegram = async () => {
+    if (!token) return;
+    setSyncingTelegram(true);
+    try {
+      const res = await adminSyncStudentsToTelegram(token);
+      showToast(
+        `${res.sentCount} rekod pelajar berjaya dihantar ke Telegram Cikgu!`,
+        'success',
+      );
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Gagal menghantar rekod ke Telegram.',
+        'error',
+      );
+    } finally {
+      setSyncingTelegram(false);
     }
   };
 
@@ -828,7 +850,17 @@ export function AdminDashboardPage({
             <h2 className="text-lg font-extrabold text-[#0F172A]">
               Barisan Pengesahan Bayaran &amp; Senarai Pelajar
             </h2>
-            <div className="flex flex-wrap gap-1.5">
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                disabled={syncingTelegram}
+                onClick={handleSyncTelegram}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-bold text-[#2563EB] transition hover:bg-blue-100 disabled:opacity-60"
+              >
+                <Send className="h-3.5 w-3.5" />
+                {syncingTelegram ? 'Menghantar...' : 'Hantar Rekod ke Telegram'}
+              </button>
+              <div className="flex flex-wrap gap-1.5">
               {(['All', 'Pending', 'Active', 'Rejected'] as const).map((status) => (
                 <button
                   key={status}
@@ -849,6 +881,7 @@ export function AdminDashboardPage({
                         : 'Ditolak'}
                 </button>
               ))}
+              </div>
             </div>
           </div>
 
@@ -873,7 +906,9 @@ export function AdminDashboardPage({
                       <p className="font-bold text-[#0F172A]">{student.Full_Name}</p>
                       <p className="text-xs text-slate-500">{student.Student_Gmail}</p>
                       <p className="font-mono text-[11px] text-slate-400">
-                        {student.Student_ID} • WA: {student.Parent_WhatsApp}
+                        {student.Student_ID}
+                        {student.Parent_Name ? ` • Waris: ${student.Parent_Name}` : ''} • WA:{' '}
+                        {student.Parent_WhatsApp}
                       </p>
                     </td>
                     <td className="py-3.5 pr-4">
