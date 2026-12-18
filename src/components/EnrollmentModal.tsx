@@ -201,6 +201,16 @@ export function EnrollmentModal({
       return;
     }
 
+    const cleanEmail = studentGmail.trim().toLowerCase();
+    const typoDomainMatch = cleanEmail.match(/@(gmail\.con|gmail\.comm|gmial\.com|gmal\.com|gnail\.com|gamil\.com)$/);
+    if (typoDomainMatch) {
+      showToast(
+        `Ejaan emel kelihatan tersilap ("@${typoDomainMatch[1]}"). Sila semak semula supaya berakhir dengan "@gmail.com".`,
+        'error',
+      );
+      return;
+    }
+
     setSubmitting(true);
     try {
       const base64 = await fileToBase64(receiptFile);
