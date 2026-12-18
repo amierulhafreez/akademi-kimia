@@ -35,7 +35,7 @@ const ALLOWED_MATERIAL_MIMES = new Set([
 ]);
 
 const MAX_BYTES = 3 * 1024 * 1024; // 3 MB per single request (base64 JSON kekal di bawah had 4.5 MB Vercel)
-const MAX_MATERIAL_BYTES = 10 * 1024 * 1024; // 10 MB melalui muat naik berperingkat (resumable chunks)
+const MAX_MATERIAL_BYTES = 50 * 1024 * 1024; // 50 MB melalui muat naik berperingkat (resumable chunks)
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -69,7 +69,7 @@ export default async function handler(req, res) {
         }
         if (Number(fileSize) <= 0 || Number(fileSize) > MAX_MATERIAL_BYTES) {
           return res.status(400).json({
-            error: 'Saiz setiap fail bahan mestilah kurang daripada 10MB.',
+            error: 'Saiz setiap fail bahan mestilah kurang daripada 50MB.',
           });
         }
         const initResult = await initModuleResumableUpload({

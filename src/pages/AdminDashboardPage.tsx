@@ -684,11 +684,11 @@ export function AdminDashboardPage({
     const files = Array.from(filesInput || []);
     if (!token || files.length === 0) return;
 
-    const maxBytes = 10 * 1024 * 1024;
+    const maxBytes = 50 * 1024 * 1024;
     const oversized = files.filter((f) => f.size > maxBytes);
     if (oversized.length > 0) {
       showToast(
-        `Fail "${oversized[0].name}" melebihi had 10MB bagi setiap fail. Sila kecilkan saiz fail atau asingkan fail.`,
+        `Fail "${oversized[0].name}" melebihi had 50MB bagi setiap fail. Sila kecilkan saiz fail atau asingkan fail.`,
         'error',
       );
       return;
@@ -1620,7 +1620,7 @@ export function AdminDashboardPage({
                     <div>
                       <div className="mb-1.5 flex items-center justify-between gap-2">
                         <label className="text-[11px] font-bold text-slate-600">
-                          Bahan Sesi / Modul (Maks 10MB/fail)
+                          Bahan Sesi / Modul (Maks 50MB/fail)
                         </label>
                         <label className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1 text-[10px] font-bold text-[#2563EB] hover:bg-blue-100">
                           <UploadCloud className="h-3 w-3" />
@@ -1793,7 +1793,7 @@ export function AdminDashboardPage({
                     <div>
                       <div className="mb-1.5 flex items-center justify-between gap-2">
                         <label className="text-[11px] font-bold text-slate-600">
-                          Skema Jawapan / Lampiran (Maks 10MB/fail)
+                          Skema Jawapan / Lampiran (Maks 50MB/fail)
                         </label>
                         <label className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-800 hover:bg-amber-100">
                           <UploadCloud className="h-3 w-3" />
