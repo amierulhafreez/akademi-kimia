@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { motion } from 'framer-motion';
 import {
   AlertTriangle,
@@ -7,6 +7,7 @@ import {
   Calendar,
   CheckCircle2,
   Clock,
+  Copy,
   ExternalLink,
   FileText,
   FlaskConical,
@@ -18,11 +19,13 @@ import {
   MessageCircle,
   PlayCircle,
   RefreshCw,
+  Smartphone,
   Sparkles,
   Video,
 } from 'lucide-react';
 import { useAuth } from '../context/AuthContext';
 import { useToast } from '../components/Toast';
+import { detectInAppBrowser } from '../lib/browserEnv';
 import {
   fetchStudentDashboard,
   joinLiveSession,
@@ -49,11 +52,13 @@ export function StudentPortalPage({
   const { showToast } = useToast();
 
   const [data, setData] = useState<StudentDashboardResponse | null>(null);
-  const [selectedSeriesId, setSelectedSeriesId] = useState<string>('');
+  const [, setSelectedSeriesId] = useState<string>('');
+  const selectedSeriesRef = useRef<string>('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [joiningSessionNo, setJoiningSessionNo] = useState<number | null>(null);
   const [watchingSessionNo, setWatchingSessionNo] = useState<number | null>(null);
+  const inApp = useMemo(() => detectInAppBrowser(), []);
 
   const loadDashboard = useCallback(
     async (overrideSeriesId?: string) => {
@@ -64,10 +69,11 @@ export function StudentPortalPage({
       setLoading(true);
       setError(null);
       try {
-        const targetSeries = overrideSeriesId ?? (selectedSeriesId || undefined);
+        const targetSeries = overrideSeriesId ?? (selectedSeriesRef.current || undefined);
         const res = await fetchStudentDashboard(token, targetSeries);
         setData(res);
-        if (res.activeSeriesId && res.activeSeriesId !== selectedSeriesId) {
+        if (res.activeSeriesId && res.activeSeriesId !== selectedSeriesRef.current) {
+          selectedSeriesRef.current = res.activeSeriesId;
           setSelectedSeriesId(res.activeSeriesId);
         }
       } catch (err) {
@@ -78,7 +84,7 @@ export function StudentPortalPage({
         setLoading(false);
       }
     },
-    [token, selectedSeriesId],
+    [token],
   );
 
   useEffect(() => {
@@ -174,6 +180,46 @@ export function StudentPortalPage({
             Sila log masuk menggunakan akaun Google / Gmail yang didaftarkan untuk membuka
             kelas Google Meet, muat turun modul PDF, rakaman dan sijil penyertaan.
           </p>
+          {inApp.isInApp && (
+            <div className="mx-auto mt-5 max-w-md rounded-2xl border border-amber-300 bg-amber-50/90 p-4 text-left text-xs text-amber-950">
+              <div className="flex items-start gap-2.5">
+                <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-[#F59E0B]" />
+                <div>
+                  <p className="font-extrabold">
+                    Pelayar {inApp.appName} dikesan — Buka di Chrome / Safari untuk Log Masuk
+                  </p>
+                  <p className="mt-1 leading-relaxed text-amber-900">
+                    Untuk keselamatan akaun Google, sila buka pautan ini menggunakan{' '}
+                    <strong>Google Chrome</strong> atau <strong>Safari</strong> (tekan menu{' '}
+                    <code>⋮</code> / <code>•••</code> di penjuru dan pilih{' '}
+                    <em>Open in Browser</em>).
+                  </p>
+                  <div className="mt-3 flex flex-wrap gap-2">
+                    {inApp.chromeIntentUrl && (
+                      <a
+                        href={inApp.chromeIntentUrl}
+                        className="inline-flex items-center gap-1 rounded-xl bg-[#0F172A] px-3 py-1.5 font-bold text-white"
+                      >
+                        <ExternalLink className="h-3.5 w-3.5" />
+                        Buka Terus di Chrome
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(window.location.href);
+                        showToast('Pautan Portal disalin! Buka di Chrome atau Safari.', 'success');
+                      }}
+                      className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-white px-3 py-1.5 font-bold text-amber-950"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      Salin Pautan Portal
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+          )}
           <button
             type="button"
             onClick={onOpenLogin}
@@ -285,6 +331,7 @@ export function StudentPortalPage({
               key={`${enr.Student_ID}-${enrSeries.id}`}
               type="button"
               onClick={() => {
+                selectedSeriesRef.current = enrSeries.id;
                 setSelectedSeriesId(enrSeries.id);
                 loadDashboard(enrSeries.id);
               }}
