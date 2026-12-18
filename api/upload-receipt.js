@@ -1,6 +1,8 @@
 import {
   uploadReceiptToDrive,
   uploadModuleFileToDrive,
+  initModuleResumableUpload,
+  uploadModuleResumableChunk,
   isGoogleDriveConfigured,
   getSettings,
 } from './_lib/googleClient.js';
@@ -32,7 +34,8 @@ const ALLOWED_MATERIAL_MIMES = new Set([
   'application/octet-stream',
 ]);
 
-const MAX_BYTES = 3 * 1024 * 1024; // 3 MB (base64 JSON kekal di bawah had 4.5 MB Vercel)
+const MAX_BYTES = 3 * 1024 * 1024; // 3 MB per single request (base64 JSON kekal di bawah had 4.5 MB Vercel)
+const MAX_MATERIAL_BYTES = 10 * 1024 * 1024; // 10 MB melalui muat naik berperingkat (resumable chunks)
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -40,6 +43,61 @@ export default async function handler(req, res) {
   }
 
   try {
+    const body = req.body || {};
+    const { action } = body;
+
+    if (action === 'init-resumable' || action === 'upload-chunk') {
+      const user = await verifyUserFromRequest(req);
+      if (!user) {
+        return res.status(401).json({ error: 'Sila log masuk sebagai admin terlebih dahulu.' });
+      }
+      const settings = await getSettings();
+      if (!isAdminEmail(user.email, settings)) {
+        return res.status(403).json({ error: 'Hanya admin dibenarkan memuat naik bahan sesi.' });
+      }
+
+      if (action === 'init-resumable') {
+        const { fileName, mimeType, fileSize, uploadKind = 'module', sessionNo } = body;
+        const cleanMime = String(mimeType || 'application/octet-stream').toLowerCase().trim();
+        if (!fileName || !fileSize) {
+          return res.status(400).json({ error: 'Maklumat fail tidak lengkap.' });
+        }
+        if (!ALLOWED_MATERIAL_MIMES.has(cleanMime)) {
+          return res.status(400).json({
+            error: 'Format bahan sesi tidak disokong. Sila muat naik fail PDF, imej (JPG/PNG), Word, PowerPoint, Excel atau ZIP.',
+          });
+        }
+        if (Number(fileSize) <= 0 || Number(fileSize) > MAX_MATERIAL_BYTES) {
+          return res.status(400).json({
+            error: 'Saiz setiap fail bahan mestilah kurang daripada 10MB.',
+          });
+        }
+        const initResult = await initModuleResumableUpload({
+          fileName: String(fileName),
+          mimeType: cleanMime,
+          fileSize: Number(fileSize),
+          uploadKind,
+          sessionNo: Number(sessionNo) || 1,
+        });
+        return res.status(200).json(initResult);
+      }
+
+      // action === 'upload-chunk'
+      const { uploadUrl, chunkBase64, startByte, endByte, totalBytes, mimeType } = body;
+      if (!uploadUrl || !chunkBase64 || startByte === undefined || endByte === undefined || !totalBytes) {
+        return res.status(400).json({ error: 'Data bahagian fail tidak lengkap.' });
+      }
+      const chunkResult = await uploadModuleResumableChunk({
+        uploadUrl: String(uploadUrl),
+        chunkBase64: String(chunkBase64),
+        startByte: Number(startByte),
+        endByte: Number(endByte),
+        totalBytes: Number(totalBytes),
+        mimeType: String(mimeType || 'application/octet-stream'),
+      });
+      return res.status(200).json(chunkResult);
+    }
+
     const {
       fileName,
       mimeType,
@@ -47,7 +105,7 @@ export default async function handler(req, res) {
       studentGmail,
       uploadKind = 'receipt',
       sessionNo,
-    } = req.body || {};
+    } = body;
 
     if (!fileName || !mimeType || !fileBase64) {
       return res.status(400).json({

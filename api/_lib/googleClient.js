@@ -98,7 +98,7 @@ function getSheetsApi() {
   return google.sheets({ version: 'v4', auth });
 }
 
-function getDriveApi() {
+function getDriveAuthClient() {
   if (isDriveOAuthConfigured()) {
     const clientId = process.env.GOOGLE_CLIENT_ID || process.env.VITE_GOOGLE_CLIENT_ID;
     const oauth2Client = new google.auth.OAuth2(
@@ -108,11 +108,14 @@ function getDriveApi() {
     oauth2Client.setCredentials({
       refresh_token: process.env.GOOGLE_DRIVE_REFRESH_TOKEN,
     });
-    return google.drive({ version: 'v3', auth: oauth2Client });
+    return oauth2Client;
   }
 
-  const auth = createAuthClient(['https://www.googleapis.com/auth/drive.file']);
-  return google.drive({ version: 'v3', auth });
+  return createAuthClient(['https://www.googleapis.com/auth/drive.file']);
+}
+
+function getDriveApi() {
+  return google.drive({ version: 'v3', auth: getDriveAuthClient() });
 }
 
 function rowsToObjects(rows, headers) {
@@ -700,6 +703,145 @@ export async function uploadModuleFileToDrive({
     base64Data,
     folderId: targetFolderId,
   });
+}
+
+export async function initModuleResumableUpload({
+  fileName,
+  mimeType,
+  fileSize,
+  uploadKind,
+  sessionNo,
+}) {
+  const prefix = uploadKind === 'answer' ? 'Skema' : 'Modul';
+  const cleanFile = String(fileName || 'dokumen.pdf').replace(/[^a-zA-Z0-9._-]/g, '_');
+  const cleanName = `${prefix}_Sesi${sessionNo || 'X'}_${Date.now()}_${cleanFile}`;
+  const targetFolderId =
+    process.env.GOOGLE_DRIVE_MODULES_FOLDER_ID || process.env.GOOGLE_DRIVE_FOLDER_ID;
+
+  if (!isGoogleDriveConfigured() || !targetFolderId) {
+    const fakeId = `mock-drive-${Date.now()}`;
+    return {
+      isMock: true,
+      uploadUrl: `mock://resumable/${fakeId}`,
+      fileId: fakeId,
+      fileUrl: `https://drive.google.com/file/d/${fakeId}/view`,
+    };
+  }
+
+  const authClient = getDriveAuthClient();
+  const tokenResponse = await authClient.getAccessToken();
+  const accessToken =
+    typeof tokenResponse === 'string' ? tokenResponse : tokenResponse?.token;
+  if (!accessToken) {
+    throw new Error('Gagal mendapatkan token akses Google Drive.');
+  }
+
+  const initRes = await fetch(
+    'https://www.googleapis.com/upload/drive/v3/files?uploadType=resumable&supportsAllDrives=true&fields=id,webViewLink',
+    {
+      method: 'POST',
+      headers: {
+        Authorization: `Bearer ${accessToken}`,
+        'Content-Type': 'application/json; charset=UTF-8',
+        'X-Upload-Content-Type': mimeType,
+        'X-Upload-Content-Length': String(fileSize),
+      },
+      body: JSON.stringify({
+        name: cleanName,
+        parents: [targetFolderId],
+      }),
+    },
+  );
+
+  if (!initRes.ok) {
+    const errText = await initRes.text().catch(() => '');
+    throw new Error(`Gagal memulakan sesi muat naik Drive (${initRes.status}): ${errText}`);
+  }
+
+  const uploadUrl = initRes.headers.get('location');
+  if (!uploadUrl) {
+    throw new Error('Google Drive tidak memulangkan pautan sesi muat naik.');
+  }
+
+  return {
+    isMock: false,
+    uploadUrl,
+  };
+}
+
+export async function uploadModuleResumableChunk({
+  uploadUrl,
+  chunkBase64,
+  startByte,
+  endByte,
+  totalBytes,
+  mimeType,
+}) {
+  if (String(uploadUrl || '').startsWith('mock://resumable/')) {
+    const fakeId = String(uploadUrl).replace('mock://resumable/', '');
+    return {
+      done: true,
+      isMock: true,
+      fileId: fakeId,
+      fileUrl: `https://drive.google.com/file/d/${fakeId}/view`,
+    };
+  }
+
+  if (
+    !String(uploadUrl || '').startsWith(
+      'https://www.googleapis.com/upload/drive/v3/files',
+    )
+  ) {
+    throw new Error('URL sesi muat naik Google Drive tidak sah.');
+  }
+
+  const stripped = String(chunkBase64).includes(',')
+    ? String(chunkBase64).split(',')[1]
+    : String(chunkBase64);
+  const buffer = Buffer.from(stripped, 'base64');
+
+  const putRes = await fetch(uploadUrl, {
+    method: 'PUT',
+    headers: {
+      'Content-Length': String(buffer.length),
+      'Content-Range': `bytes ${startByte}-${endByte}/${totalBytes}`,
+      'Content-Type': mimeType || 'application/octet-stream',
+    },
+    body: buffer,
+  });
+
+  if (putRes.status === 308) {
+    return { done: false };
+  }
+
+  if (!putRes.ok) {
+    const errText = await putRes.text().catch(() => '');
+    throw new Error(`Gagal menghantar bahagian fail ke Drive (${putRes.status}): ${errText}`);
+  }
+
+  const data = await putRes.json();
+  const fileId = data.id;
+  if (!fileId) {
+    throw new Error('Google Drive tidak memulangkan ID fail selepas muat naik.');
+  }
+
+  const drive = getDriveApi();
+  await drive.permissions.create({
+    fileId,
+    requestBody: {
+      role: 'reader',
+      type: 'anyone',
+    },
+    supportsAllDrives: true,
+  });
+
+  const fileUrl = data.webViewLink || `https://drive.google.com/file/d/${fileId}/view`;
+  return {
+    done: true,
+    isMock: false,
+    fileId,
+    fileUrl,
+  };
 }
 
 export { parseUnlockedSessions, formatUnlockedSessions };

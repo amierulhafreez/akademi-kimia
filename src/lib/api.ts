@@ -133,6 +133,109 @@ export async function adminUploadSessionPdf(
   return parseJsonResponse<{ isMock: boolean; fileId: string; fileUrl: string }>(res);
 }
 
+function readBlobAsDataUrl(blob: Blob): Promise<string> {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => resolve(String(reader.result || ''));
+    reader.onerror = () => reject(new Error('Gagal membaca fail daripada peranti.'));
+    reader.readAsDataURL(blob);
+  });
+}
+
+export async function adminUploadSessionFile(
+  token: string,
+  payload: {
+    file: File;
+    uploadKind: 'module' | 'answer';
+    sessionNo: number;
+    onProgress?: (percent: number) => void;
+  },
+): Promise<{ isMock: boolean; fileId: string; fileUrl: string }> {
+  const { file, uploadKind, sessionNo, onProgress } = payload;
+  const mimeType = file.type || 'application/octet-stream';
+
+  // Fast path for files <= 2.5 MB
+  if (file.size <= 2.5 * 1024 * 1024) {
+    onProgress?.(25);
+    const fileBase64 = await readBlobAsDataUrl(file);
+    const res = await adminUploadSessionPdf(token, {
+      fileName: file.name,
+      mimeType,
+      fileBase64,
+      uploadKind,
+      sessionNo,
+    });
+    onProgress?.(100);
+    return res;
+  }
+
+  // Chunked resumable upload (2 MB chunks = 8 * 256 KiB) for files up to 10 MB
+  onProgress?.(5);
+  const initRes = await fetch('/api/upload-receipt', {
+    method: 'POST',
+    headers: authHeaders(token),
+    body: JSON.stringify({
+      action: 'init-resumable',
+      fileName: file.name,
+      mimeType,
+      fileSize: file.size,
+      uploadKind,
+      sessionNo,
+    }),
+  });
+  const initData = await parseJsonResponse<{
+    isMock?: boolean;
+    uploadUrl: string;
+    fileId?: string;
+    fileUrl?: string;
+  }>(initRes);
+
+  const chunkSize = 2 * 1024 * 1024; // 2 MB (exact multiple of 256 KiB required by Google Drive)
+  let offset = 0;
+
+  while (offset < file.size) {
+    const end = Math.min(offset + chunkSize, file.size);
+    const chunkBlob = file.slice(offset, end);
+    const chunkBase64 = await readBlobAsDataUrl(chunkBlob);
+
+    const chunkRes = await fetch('/api/upload-receipt', {
+      method: 'POST',
+      headers: authHeaders(token),
+      body: JSON.stringify({
+        action: 'upload-chunk',
+        uploadUrl: initData.uploadUrl,
+        chunkBase64,
+        startByte: offset,
+        endByte: end - 1,
+        totalBytes: file.size,
+        mimeType,
+      }),
+    });
+
+    const chunkData = await parseJsonResponse<{
+      done: boolean;
+      isMock?: boolean;
+      fileId?: string;
+      fileUrl?: string;
+    }>(chunkRes);
+
+    onProgress?.(Math.min(99, Math.round((end / file.size) * 100)));
+
+    if (chunkData.done && chunkData.fileUrl) {
+      onProgress?.(100);
+      return {
+        isMock: Boolean(chunkData.isMock),
+        fileId: chunkData.fileId || '',
+        fileUrl: chunkData.fileUrl,
+      };
+    }
+
+    offset = end;
+  }
+
+  throw new Error('Muat naik fail tidak selesai. Sila cuba lagi.');
+}
+
 export interface RegisterStudentPayload {
   Full_Name: string;
   Form_Level: FormLevel;

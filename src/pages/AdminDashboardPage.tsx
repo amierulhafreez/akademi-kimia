@@ -39,7 +39,7 @@ import {
   adminUpdateSession,
   adminUpdateSettings,
   adminUpdateStudent,
-  adminUploadSessionPdf,
+  adminUploadSessionFile,
   fetchAdminOverview,
 } from '../lib/api';
 import {
@@ -576,6 +576,41 @@ export function AdminDashboardPage({
   };
 
   const [manualMaterialUrl, setManualMaterialUrl] = useState<Record<string, string>>({});
+  const [uploadProgress, setUploadProgress] = useState<number | null>(null);
+  const [editingMaterial, setEditingMaterial] = useState<{
+    sessionNo: number;
+    fieldName: 'Worksheet_PDF_URL' | 'Answer_PDF_URL';
+    index: number;
+    name: string;
+    url: string;
+  } | null>(null);
+
+  const handleSaveEditedMaterial = async () => {
+    if (!editingMaterial) return;
+    const { sessionNo, fieldName, index, name, url } = editingMaterial;
+    const trimmedUrl = url.trim();
+    if (!trimmedUrl || !/^https?:\/\//i.test(trimmedUrl)) {
+      showToast('Sila masukkan pautan URL yang sah bermula dengan http:// atau https://', 'error');
+      return;
+    }
+    const currentRaw = sessionDrafts[sessionNo]?.[fieldName] || '';
+    const currentList = parseSessionMaterials(currentRaw);
+    const nextList = currentList.map((item, idx) =>
+      idx === index
+        ? { name: name.trim() || item.name, url: trimmedUrl }
+        : item,
+    );
+    try {
+      await persistSessionMaterialList(sessionNo, fieldName, nextList);
+      setEditingMaterial(null);
+      showToast('Maklumat fail bahan berjaya dikemaskini.', 'success');
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Gagal mengemaskini fail bahan.',
+        'error',
+      );
+    }
+  };
 
   const persistSessionMaterialList = async (
     sessionNo: number,
@@ -649,11 +684,11 @@ export function AdminDashboardPage({
     const files = Array.from(filesInput || []);
     if (!token || files.length === 0) return;
 
-    const maxBytes = 3 * 1024 * 1024;
+    const maxBytes = 10 * 1024 * 1024;
     const oversized = files.filter((f) => f.size > maxBytes);
     if (oversized.length > 0) {
       showToast(
-        `Fail "${oversized[0].name}" melebihi had 3MB bagi setiap fail. Sila kecilkan saiz fail atau asingkan fail.`,
+        `Fail "${oversized[0].name}" melebihi had 10MB bagi setiap fail. Sila kecilkan saiz fail atau asingkan fail.`,
         'error',
       );
       return;
@@ -662,24 +697,21 @@ export function AdminDashboardPage({
     const uploadKey = `${sessionNo}-${uploadKind}`;
     const fieldName = uploadKind === 'module' ? 'Worksheet_PDF_URL' : 'Answer_PDF_URL';
     setUploadingPdfKey(uploadKey);
+    setUploadProgress(0);
     try {
       let currentList = parseSessionMaterials(sessionDrafts[sessionNo]?.[fieldName] || '');
       let uploadedCount = 0;
 
-      for (const file of files) {
-        const base64 = await new Promise<string>((resolve, reject) => {
-          const reader = new FileReader();
-          reader.onload = () => resolve(String(reader.result || ''));
-          reader.onerror = () => reject(new Error(`Gagal membaca fail ${file.name}.`));
-          reader.readAsDataURL(file);
-        });
-
-        const uploaded = await adminUploadSessionPdf(token, {
-          fileName: file.name,
-          mimeType: file.type || 'application/octet-stream',
-          fileBase64: base64,
+      for (let i = 0; i < files.length; i += 1) {
+        const file = files[i];
+        const uploaded = await adminUploadSessionFile(token, {
+          file,
           uploadKind,
           sessionNo,
+          onProgress: (pct) => {
+            const overall = Math.round(((i + pct / 100) / files.length) * 100);
+            setUploadProgress(overall);
+          },
         });
 
         currentList = [...currentList, { name: file.name, url: uploaded.fileUrl }];
@@ -703,6 +735,7 @@ export function AdminDashboardPage({
       showToast(err instanceof Error ? err.message : 'Gagal memuat naik fail bahan sesi.', 'error');
     } finally {
       setUploadingPdfKey(null);
+      setUploadProgress(null);
     }
   };
 
@@ -1494,6 +1527,23 @@ export function AdminDashboardPage({
                         >
                           {session.occupiedSeats ?? 0}/{session.maxSeats ?? 90} slot
                         </span>
+                        {(() => {
+                          const mCount = parseSessionMaterials(draft.Worksheet_PDF_URL).length;
+                          const aCount = parseSessionMaterials(draft.Answer_PDF_URL).length;
+                          if (mCount > 0 || aCount > 0) {
+                            return (
+                              <span className="inline-flex items-center gap-1 rounded-full bg-emerald-100 px-2.5 py-0.5 text-[11px] font-bold text-emerald-800">
+                                <CheckCircle2 className="h-3 w-3" />
+                                {mCount} Bahan{aCount > 0 ? ` • ${aCount} Skema` : ''}
+                              </span>
+                            );
+                          }
+                          return (
+                            <span className="rounded-full bg-slate-100 px-2.5 py-0.5 text-[11px] font-semibold text-slate-500">
+                              Tiada Bahan
+                            </span>
+                          );
+                        })()}
                       </div>
                       <h3 className="text-base font-extrabold text-[#0F172A]">
                         {session.Topic_Title}
@@ -1568,14 +1618,14 @@ export function AdminDashboardPage({
                       />
                     </div>
                     <div>
-                      <div className="mb-1 flex items-center justify-between gap-2">
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
                         <label className="text-[11px] font-bold text-slate-600">
-                          Bahan Sesi / Modul (Boleh Banyak Fail, Maks 3MB/fail)
+                          Bahan Sesi / Modul (Maks 10MB/fail)
                         </label>
-                        <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-[#2563EB] hover:bg-blue-100">
+                        <label className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-blue-50 px-2.5 py-1 text-[10px] font-bold text-[#2563EB] hover:bg-blue-100">
                           <UploadCloud className="h-3 w-3" />
                           {uploadingPdfKey === `${session.Session_No}-module`
-                            ? 'Memuat naik...'
+                            ? `Memuat naik${uploadProgress !== null ? ` (${uploadProgress}%)` : '...'}`
                             : '+ Muat Naik Fail'}
                           <input
                             type="file"
@@ -1594,39 +1644,125 @@ export function AdminDashboardPage({
                           />
                         </label>
                       </div>
-                      {parseSessionMaterials(draft.Worksheet_PDF_URL).length > 0 && (
-                        <div className="mb-1.5 space-y-1">
-                          {parseSessionMaterials(draft.Worksheet_PDF_URL).map((mat, idx) => (
-                            <div
-                              key={`${mat.url}-${idx}`}
-                              className="flex items-center justify-between gap-2 rounded-lg border border-blue-200/70 bg-blue-50/60 px-2.5 py-1 text-[11px]"
-                            >
-                              <a
-                                href={mat.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="truncate font-semibold text-blue-700 hover:underline"
-                              >
-                                {mat.name}
-                              </a>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleRemoveSessionMaterial(
-                                    session.Session_No,
-                                    'Worksheet_PDF_URL',
-                                    idx,
-                                  )
-                                }
-                                title="Padam fail"
-                                className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-red-100 hover:text-red-600"
-                              >
-                                <X className="h-3 w-3" />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                      {(() => {
+                        const mats = parseSessionMaterials(draft.Worksheet_PDF_URL);
+                        if (mats.length === 0) {
+                          return (
+                            <p className="mb-1.5 rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-2.5 py-1.5 text-[11px] text-slate-400">
+                              Belum ada fail bahan dimuat naik.
+                            </p>
+                          );
+                        }
+                        return (
+                          <div className="mb-1.5 space-y-1.5">
+                            <p className="text-[10px] font-bold text-emerald-700">
+                              ✓ {mats.length} fail bahan dimuat naik:
+                            </p>
+                            {mats.map((mat, idx) => {
+                              const isEditingThis =
+                                editingMaterial?.sessionNo === session.Session_No &&
+                                editingMaterial?.fieldName === 'Worksheet_PDF_URL' &&
+                                editingMaterial?.index === idx;
+                              if (isEditingThis && editingMaterial) {
+                                return (
+                                  <div
+                                    key={`${mat.url}-${idx}`}
+                                    className="space-y-1.5 rounded-lg border border-blue-300 bg-blue-50/80 p-2 text-[11px]"
+                                  >
+                                    <input
+                                      type="text"
+                                      value={editingMaterial.name}
+                                      onChange={(e) =>
+                                        setEditingMaterial({
+                                          ...editingMaterial,
+                                          name: e.target.value,
+                                        })
+                                      }
+                                      placeholder="Nama fail paparan"
+                                      className="glass-input w-full rounded-lg px-2 py-1 text-xs"
+                                    />
+                                    <input
+                                      type="url"
+                                      value={editingMaterial.url}
+                                      onChange={(e) =>
+                                        setEditingMaterial({
+                                          ...editingMaterial,
+                                          url: e.target.value,
+                                        })
+                                      }
+                                      placeholder="URL fail"
+                                      className="glass-input w-full rounded-lg px-2 py-1 text-xs"
+                                    />
+                                    <div className="flex justify-end gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingMaterial(null)}
+                                        className="rounded-lg border border-slate-300 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-50"
+                                      >
+                                        Batal
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={handleSaveEditedMaterial}
+                                        className="rounded-lg bg-[#2563EB] px-2.5 py-0.5 text-[10px] font-bold text-white hover:bg-blue-700"
+                                      >
+                                        Simpan
+                                      </button>
+                                    </div>
+                                  </div>
+                                );
+                              }
+                              return (
+                                <div
+                                  key={`${mat.url}-${idx}`}
+                                  className="flex items-center justify-between gap-1.5 rounded-lg border border-blue-200/80 bg-blue-50/70 px-2.5 py-1.5 text-[11px]"
+                                >
+                                  <a
+                                    href={mat.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="min-w-0 flex-1 truncate font-semibold text-blue-700 hover:underline"
+                                  >
+                                    {mat.name}
+                                  </a>
+                                  <div className="flex shrink-0 items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setEditingMaterial({
+                                          sessionNo: session.Session_No,
+                                          fieldName: 'Worksheet_PDF_URL',
+                                          index: idx,
+                                          name: mat.name,
+                                          url: mat.url,
+                                        })
+                                      }
+                                      title="Edit nama atau pautan fail"
+                                      className="rounded p-1 text-slate-500 hover:bg-blue-100 hover:text-blue-700"
+                                    >
+                                      <Edit3 className="h-3 w-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleRemoveSessionMaterial(
+                                          session.Session_No,
+                                          'Worksheet_PDF_URL',
+                                          idx,
+                                        )
+                                      }
+                                      title="Padam fail"
+                                      className="rounded p-1 text-slate-500 hover:bg-red-100 hover:text-red-600"
+                                    >
+                                      <Trash2 className="h-3 w-3" />
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        );
+                      })()}
                       <div className="flex gap-1.5">
                         <input
                           type="url"
@@ -1655,14 +1791,14 @@ export function AdminDashboardPage({
                       </div>
                     </div>
                     <div>
-                      <div className="mb-1 flex items-center justify-between gap-2">
+                      <div className="mb-1.5 flex items-center justify-between gap-2">
                         <label className="text-[11px] font-bold text-slate-600">
-                          Skema Jawapan / Lampiran (Boleh Banyak Fail, Maks 3MB/fail)
+                          Skema Jawapan / Lampiran (Maks 10MB/fail)
                         </label>
-                        <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 hover:bg-amber-100">
+                        <label className="inline-flex shrink-0 cursor-pointer items-center gap-1 rounded-lg bg-amber-50 px-2.5 py-1 text-[10px] font-bold text-amber-800 hover:bg-amber-100">
                           <UploadCloud className="h-3 w-3" />
                           {uploadingPdfKey === `${session.Session_No}-answer`
-                            ? 'Memuat naik...'
+                            ? `Memuat naik${uploadProgress !== null ? ` (${uploadProgress}%)` : '...'}`
                             : '+ Muat Naik Fail'}
                           <input
                             type="file"
@@ -1681,39 +1817,125 @@ export function AdminDashboardPage({
                           />
                         </label>
                       </div>
-                      {parseSessionMaterials(draft.Answer_PDF_URL).length > 0 && (
-                        <div className="mb-1.5 space-y-1">
-                          {parseSessionMaterials(draft.Answer_PDF_URL).map((mat, idx) => (
-                            <div
-                              key={`${mat.url}-${idx}`}
-                              className="flex items-center justify-between gap-2 rounded-lg border border-amber-200/80 bg-amber-50/70 px-2.5 py-1 text-[11px]"
-                            >
-                              <a
-                                href={mat.url}
-                                target="_blank"
-                                rel="noreferrer"
-                                className="truncate font-semibold text-amber-900 hover:underline"
-                              >
-                                {mat.name}
-                              </a>
-                              <button
-                                type="button"
-                                onClick={() =>
-                                  handleRemoveSessionMaterial(
-                                    session.Session_No,
-                                    'Answer_PDF_URL',
-                                    idx,
-                                  )
-                                }
-                                title="Padam fail"
-                                className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-red-100 hover:text-red-600"
-                              >
-                                <X className="h-3 w-3" />
-                              </button>
-                            </div>
-                          ))}
-                        </div>
-                      )}
+                      {(() => {
+                        const mats = parseSessionMaterials(draft.Answer_PDF_URL);
+                        if (mats.length === 0) {
+                          return (
+                            <p className="mb-1.5 rounded-lg border border-dashed border-slate-200 bg-slate-50/70 px-2.5 py-1.5 text-[11px] text-slate-400">
+                              Belum ada fail skema dimuat naik.
+                            </p>
+                          );
+                        }
+                        return (
+                          <div className="mb-1.5 space-y-1.5">
+                            <p className="text-[10px] font-bold text-emerald-700">
+                              ✓ {mats.length} fail skema dimuat naik:
+                            </p>
+                            {mats.map((mat, idx) => {
+                              const isEditingThis =
+                                editingMaterial?.sessionNo === session.Session_No &&
+                                editingMaterial?.fieldName === 'Answer_PDF_URL' &&
+                                editingMaterial?.index === idx;
+                              if (isEditingThis && editingMaterial) {
+                                return (
+                                  <div
+                                    key={`${mat.url}-${idx}`}
+                                    className="space-y-1.5 rounded-lg border border-amber-300 bg-amber-50/90 p-2 text-[11px]"
+                                  >
+                                    <input
+                                      type="text"
+                                      value={editingMaterial.name}
+                                      onChange={(e) =>
+                                        setEditingMaterial({
+                                          ...editingMaterial,
+                                          name: e.target.value,
+                                        })
+                                      }
+                                      placeholder="Nama fail paparan"
+                                      className="glass-input w-full rounded-lg px-2 py-1 text-xs"
+                                    />
+                                    <input
+                                      type="url"
+                                      value={editingMaterial.url}
+                                      onChange={(e) =>
+                                        setEditingMaterial({
+                                          ...editingMaterial,
+                                          url: e.target.value,
+                                        })
+                                      }
+                                      placeholder="URL fail"
+                                      className="glass-input w-full rounded-lg px-2 py-1 text-xs"
+                                    />
+                                    <div className="flex justify-end gap-1.5">
+                                      <button
+                                        type="button"
+                                        onClick={() => setEditingMaterial(null)}
+                                        className="rounded-lg border border-slate-300 bg-white px-2 py-0.5 text-[10px] font-semibold text-slate-600 hover:bg-slate-50"
+                                      >
+                                        Batal
+                                      </button>
+                                      <button
+                                        type="button"
+                                        onClick={handleSaveEditedMaterial}
+                                        className="rounded-lg bg-amber-600 px-2.5 py-0.5 text-[10px] font-bold text-white hover:bg-amber-700"
+                                      >
+                                        Simpan
+                                      </button>
+                                    </div>
+                                  </div>
+                                );
+                              }
+                              return (
+                                <div
+                                  key={`${mat.url}-${idx}`}
+                                  className="flex items-center justify-between gap-1.5 rounded-lg border border-amber-200/80 bg-amber-50/70 px-2.5 py-1.5 text-[11px]"
+                                >
+                                  <a
+                                    href={mat.url}
+                                    target="_blank"
+                                    rel="noreferrer"
+                                    className="min-w-0 flex-1 truncate font-semibold text-amber-900 hover:underline"
+                                  >
+                                    {mat.name}
+                                  </a>
+                                  <div className="flex shrink-0 items-center gap-1">
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        setEditingMaterial({
+                                          sessionNo: session.Session_No,
+                                          fieldName: 'Answer_PDF_URL',
+                                          index: idx,
+                                          name: mat.name,
+                                          url: mat.url,
+                                        })
+                                      }
+                                      title="Edit nama atau pautan fail"
+                                      className="rounded p-1 text-slate-500 hover:bg-amber-100 hover:text-amber-800"
+                                    >
+                                      <Edit3 className="h-3 w-3" />
+                                    </button>
+                                    <button
+                                      type="button"
+                                      onClick={() =>
+                                        handleRemoveSessionMaterial(
+                                          session.Session_No,
+                                          'Answer_PDF_URL',
+                                          idx,
+                                        )
+                                      }
+                                      title="Padam fail"
+                                      className="rounded p-1 text-slate-500 hover:bg-red-100 hover:text-red-600"
+                                    >
+                                      <Trash2 className="h-3 w-3" />
+                                    </button>
+                                  </div>
+                                </div>
+                              );
+                            })}
+                          </div>
+                        );
+                      })()}
                       <div className="flex gap-1.5">
                         <input
                           type="url"
