@@ -15,6 +15,7 @@ import {
   Loader2,
   Lock,
   LogIn,
+  MessageCircle,
   PlayCircle,
   RefreshCw,
   Sparkles,
@@ -427,6 +428,17 @@ export function StudentPortalPage({
               >
                 <Sparkles className="h-3.5 w-3.5 text-[#F59E0B]" />
                 VIP Percuma Nota Kimia Aktif →
+              </a>
+            )}
+            {data?.settings?.WhatsApp_Group_URL && (
+              <a
+                href={data.settings.WhatsApp_Group_URL}
+                target="_blank"
+                rel="noreferrer"
+                className="inline-flex items-center gap-1.5 rounded-full border border-emerald-300 bg-emerald-50 px-3 py-1 text-xs font-extrabold text-emerald-800 transition hover:bg-emerald-100"
+              >
+                <MessageCircle className="h-3.5 w-3.5 text-emerald-600" />
+                Sertai Group WhatsApp Kelas →
               </a>
             )}
             <span className="rounded-full bg-slate-100 px-3 py-1 text-xs font-bold text-slate-700">

@@ -4,12 +4,14 @@ import {
   Check,
   CheckCircle2,
   Clock,
+  Copy,
   Download,
   Edit3,
   ExternalLink,
   Eye,
   Layers,
   Loader2,
+  MessageCircle,
   Plus,
   Radio,
   RefreshCw,
@@ -31,6 +33,7 @@ import {
   adminCreateSession,
   adminDeleteSeries,
   adminDeleteSession,
+  adminDeleteStudent,
   adminSaveSeries,
   adminSyncStudentsToTelegram,
   adminUpdateSession,
@@ -41,12 +44,14 @@ import {
 } from '../lib/api';
 import {
   SERIES_CATALOG,
+  formatMalaysiaWhatsapp,
   getSeriesById,
   getSeriesForSession,
   isEligibleForNotaKimiaVip,
   isSessionInSeries,
   parseUnlockedList,
   resolveStudentSeriesId,
+  toWhatsAppLink,
 } from '../data/curriculum';
 import type {
   AdminOverviewResponse,
@@ -108,6 +113,7 @@ export function AdminDashboardPage({
     Admin_Emails: '',
     DuitNow_QR_Image_URL: '',
     Announcement_Banner: '',
+    WhatsApp_Group_URL: '',
   });
   const [savingSettings, setSavingSettings] = useState(false);
   const [syncingTelegram, setSyncingTelegram] = useState(false);
@@ -158,6 +164,7 @@ export function AdminDashboardPage({
         Admin_Emails: res.settings.Admin_Emails || '',
         DuitNow_QR_Image_URL: res.settings.DuitNow_QR_Image_URL || '',
         Announcement_Banner: res.settings.Announcement_Banner || '',
+        WhatsApp_Group_URL: res.settings.WhatsApp_Group_URL || '',
       });
     } catch (err) {
       setError(
@@ -365,13 +372,48 @@ export function AdminDashboardPage({
         'success',
       );
     } catch (err) {
-      showToast(
-        err instanceof Error ? err.message : 'Gagal menghantar rekod ke Telegram.',
-        'error',
-      );
+      showToast(err instanceof Error ? err.message : 'Gagal menghantar rekod ke Telegram.', 'error');
     } finally {
       setSyncingTelegram(false);
     }
+  };
+
+  const handleDeleteStudentClick = async (student: StudentRecord) => {
+    if (!token) return;
+    if (
+      !window.confirm(
+        `Padam rekod pelajar ${student.Full_Name} (${student.Student_ID}) secara kekal daripada Google Sheets? Slot sesi mereka akan dibuka semula secara automatik.`,
+      )
+    ) {
+      return;
+    }
+    setSavingStudentId(student.Student_ID);
+    try {
+      await adminDeleteStudent(token, student.Student_ID);
+      showToast(`Rekod pelajar ${student.Full_Name} berjaya dipadam.`, 'success');
+      await loadOverview();
+      onSettingsUpdated?.();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal memadam rekod pelajar.', 'error');
+    } finally {
+      setSavingStudentId(null);
+    }
+  };
+
+  const handleCopyFilteredWhatsapp = async () => {
+    const numbers = Array.from(
+      new Set(
+        filteredStudents
+          .map((s) => formatMalaysiaWhatsapp(s.Parent_WhatsApp))
+          .filter(Boolean),
+      ),
+    );
+    if (numbers.length === 0) {
+      showToast('Tiada nombor WhatsApp dalam senarai tapisan ini.', 'info');
+      return;
+    }
+    await navigator.clipboard.writeText(numbers.join('\n'));
+    showToast(`${numbers.length} nombor WhatsApp (bermula 0) berjaya disalin!`, 'success');
   };
 
   const openNewSeriesModal = () => {
@@ -922,6 +964,14 @@ export function AdminDashboardPage({
             <div className="flex flex-wrap items-center gap-2">
               <button
                 type="button"
+                onClick={handleCopyFilteredWhatsapp}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-xs font-bold text-emerald-700 transition hover:bg-emerald-100"
+              >
+                <Copy className="h-3.5 w-3.5" />
+                Salin Semua No. WA
+              </button>
+              <button
+                type="button"
                 disabled={syncingTelegram}
                 onClick={handleSyncTelegram}
                 className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 text-xs font-bold text-[#2563EB] transition hover:bg-blue-100 disabled:opacity-60"
@@ -977,8 +1027,41 @@ export function AdminDashboardPage({
                       <p className="font-mono text-[11px] text-slate-400">
                         {student.Student_ID}
                         {student.Parent_Name ? ` • Waris: ${student.Parent_Name}` : ''} • WA:{' '}
-                        {student.Parent_WhatsApp}
+                        <span className="font-bold text-slate-700">
+                          {formatMalaysiaWhatsapp(student.Parent_WhatsApp)}
+                        </span>
                       </p>
+                      <div className="mt-1.5 flex flex-wrap gap-1.5">
+                        {toWhatsAppLink(student.Parent_WhatsApp) && (
+                          <a
+                            href={toWhatsAppLink(
+                              student.Parent_WhatsApp,
+                              `Salam sejahtera ${student.Parent_Name || 'Tuan/Puan'}, ini Cikgu Hafreez daripada Akademi Kimia mengenai pendaftaran ${student.Full_Name} (${studentSeries.code}).`,
+                            )}
+                            target="_blank"
+                            rel="noreferrer"
+                            className="inline-flex items-center gap-1 rounded-lg border border-emerald-200 bg-emerald-50 px-2 py-0.5 text-[11px] font-bold text-emerald-700 hover:bg-emerald-100"
+                          >
+                            <MessageCircle className="h-3 w-3" />
+                            WhatsApp Waris
+                          </a>
+                        )}
+                        {data.settings.WhatsApp_Group_URL &&
+                          toWhatsAppLink(student.Parent_WhatsApp) && (
+                            <a
+                              href={toWhatsAppLink(
+                                student.Parent_WhatsApp,
+                                `Salam sejahtera ${student.Parent_Name || 'Tuan/Puan'}, terima kasih kerana mendaftar ${student.Full_Name} untuk ${studentSeries.code}. Sila sertai Group WhatsApp rasmi kelas melalui pautan berikut: ${data.settings.WhatsApp_Group_URL}`,
+                              )}
+                              target="_blank"
+                              rel="noreferrer"
+                              className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-bold text-[#2563EB] hover:bg-blue-100"
+                            >
+                              <Users className="h-3 w-3" />
+                              Jemput Group
+                            </a>
+                          )}
+                      </div>
                     </td>
                     <td className="py-3.5 pr-4">
                       <p className="font-medium text-slate-800">{student.School_Name}</p>
@@ -1072,6 +1155,16 @@ export function AdminDashboardPage({
                             Tolak
                           </button>
                         )}
+                        <button
+                          type="button"
+                          disabled={savingStudentId === student.Student_ID}
+                          onClick={() => handleDeleteStudentClick(student)}
+                          title="Padam rekod pelajar ini secara kekal"
+                          className="inline-flex items-center gap-1 rounded-xl border border-slate-200 bg-white px-2.5 py-1.5 text-xs font-bold text-slate-600 hover:border-red-300 hover:bg-red-50 hover:text-[#DC2626] disabled:opacity-60"
+                        >
+                          <Trash2 className="h-3.5 w-3.5" />
+                          Padam
+                        </button>
                       </div>
                     </td>
                   </tr>
@@ -1140,6 +1233,23 @@ export function AdminDashboardPage({
                   }
                   className="glass-input w-full rounded-xl px-3.5 py-2 text-sm"
                 />
+              </div>
+              <div className="md:col-span-3">
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  Pautan Jemputan Group WhatsApp Rasmi (WhatsApp_Group_URL)
+                </label>
+                <input
+                  type="url"
+                  value={settingsDraft.WhatsApp_Group_URL}
+                  onChange={(e) =>
+                    setSettingsDraft((p) => ({ ...p, WhatsApp_Group_URL: e.target.value }))
+                  }
+                  placeholder="https://chat.whatsapp.com/..."
+                  className="glass-input w-full rounded-xl px-3.5 py-2 text-sm"
+                />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Jika diisi, butang &quot;Sertai Group WhatsApp&quot; akan dipaparkan dalam Portal Pelajar Aktif dan butang &quot;Jemput Group&quot; akan aktif di senarai Admin.
+                </p>
               </div>
             </div>
             <div className="mt-4 flex justify-end">

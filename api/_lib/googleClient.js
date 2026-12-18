@@ -50,6 +50,7 @@ export const SHEET_HEADERS = {
     'Announcement_Banner',
     'Visitor_Count',
     'Series_Catalog_JSON',
+    'WhatsApp_Group_URL',
   ],
 };
 
@@ -191,9 +192,25 @@ async function cachedRead(key, fetcher, ttlMs = CACHE_TTL_MS) {
   return structuredClone(result);
 }
 
+function normalizeMalaysiaPhone(raw) {
+  const digits = String(raw ?? '').replace(/\D/g, '');
+  if (!digits) return String(raw ?? '').trim();
+  if (digits.startsWith('60') && digits.length >= 10) return `0${digits.slice(2)}`;
+  if (digits.startsWith('0')) return digits;
+  return `0${digits}`;
+}
+
+function formatPhoneForSheet(raw) {
+  const normalized = normalizeMalaysiaPhone(raw);
+  return normalized ? `'${normalized}` : '';
+}
+
 export async function getStudents() {
   if (!isGoogleSheetsConfigured()) {
-    return structuredClone(mockDb.students);
+    return structuredClone(mockDb.students).map((s) => ({
+      ...s,
+      Parent_WhatsApp: normalizeMalaysiaPhone(s.Parent_WhatsApp),
+    }));
   }
   return cachedRead('students', async () => {
     const sheets = getSheetsApi();
@@ -201,13 +218,17 @@ export async function getStudents() {
       spreadsheetId: process.env.GOOGLE_SHEET_ID,
       range: 'Students!A1:M',
     });
-    return rowsToObjects(res.data.values || [], SHEET_HEADERS.Students);
+    return rowsToObjects(res.data.values || [], SHEET_HEADERS.Students).map((s) => ({
+      ...s,
+      Parent_WhatsApp: normalizeMalaysiaPhone(s.Parent_WhatsApp),
+    }));
   });
 }
 
 export async function appendStudent(student) {
   const cleanStudent = {
     ...student,
+    Parent_WhatsApp: normalizeMalaysiaPhone(student.Parent_WhatsApp),
     Unlocked_Sessions: formatUnlockedSessions(student.Unlocked_Sessions),
   };
 
@@ -217,12 +238,16 @@ export async function appendStudent(student) {
   }
 
   const sheets = getSheetsApi();
+  const sheetStudent = {
+    ...cleanStudent,
+    Parent_WhatsApp: formatPhoneForSheet(cleanStudent.Parent_WhatsApp),
+  };
   await sheets.spreadsheets.values.append({
     spreadsheetId: process.env.GOOGLE_SHEET_ID,
     range: 'Students!A:M',
     valueInputOption: 'USER_ENTERED',
     requestBody: {
-      values: [objectToRow(cleanStudent, SHEET_HEADERS.Students)],
+      values: [objectToRow(sheetStudent, SHEET_HEADERS.Students)],
     },
   });
   invalidateCache('students');
@@ -261,18 +286,59 @@ export async function updateStudentById(studentId, patch) {
   if (patch.Unlocked_Sessions !== undefined) {
     updated.Unlocked_Sessions = formatUnlockedSessions(patch.Unlocked_Sessions);
   }
+  if (patch.Parent_WhatsApp !== undefined) {
+    updated.Parent_WhatsApp = normalizeMalaysiaPhone(patch.Parent_WhatsApp);
+  }
 
   const sheetRowNumber = rowIndex + 1;
+  const sheetUpdated = {
+    ...updated,
+    Parent_WhatsApp: formatPhoneForSheet(updated.Parent_WhatsApp),
+  };
   await sheets.spreadsheets.values.update({
     spreadsheetId: process.env.GOOGLE_SHEET_ID,
     range: `Students!A${sheetRowNumber}:M${sheetRowNumber}`,
     valueInputOption: 'USER_ENTERED',
     requestBody: {
-      values: [objectToRow(updated, SHEET_HEADERS.Students)],
+      values: [objectToRow(sheetUpdated, SHEET_HEADERS.Students)],
     },
   });
   invalidateCache('students');
   return updated;
+}
+
+export async function deleteStudentById(studentId) {
+  if (!isGoogleSheetsConfigured()) {
+    const idx = mockDb.students.findIndex((s) => s.Student_ID === studentId);
+    if (idx === -1) return false;
+    mockDb.students.splice(idx, 1);
+    return true;
+  }
+
+  const sheets = getSheetsApi();
+  const res = await sheets.spreadsheets.values.get({
+    spreadsheetId: process.env.GOOGLE_SHEET_ID,
+    range: 'Students!A1:M',
+  });
+  const rows = res.data.values || [];
+  const header = rows[0] || SHEET_HEADERS.Students;
+  const remaining = rows.filter((r, i) => i === 0 || r[0] !== studentId);
+  if (remaining.length === rows.length) return false;
+
+  await sheets.spreadsheets.values.clear({
+    spreadsheetId: process.env.GOOGLE_SHEET_ID,
+    range: 'Students!A1:M',
+  });
+  await sheets.spreadsheets.values.update({
+    spreadsheetId: process.env.GOOGLE_SHEET_ID,
+    range: 'Students!A1:M',
+    valueInputOption: 'USER_ENTERED',
+    requestBody: {
+      values: remaining.length > 0 ? remaining : [header],
+    },
+  });
+  invalidateCache('students');
+  return true;
 }
 
 export async function getSessions() {
@@ -464,7 +530,7 @@ export async function getSettings() {
     const sheets = getSheetsApi();
     const res = await sheets.spreadsheets.values.get({
       spreadsheetId: process.env.GOOGLE_SHEET_ID,
-      range: 'Settings!A1:E2',
+      range: 'Settings!A1:F2',
     });
     const list = rowsToObjects(res.data.values || [], SHEET_HEADERS.Settings);
     return (
@@ -474,6 +540,7 @@ export async function getSettings() {
         Announcement_Banner: '',
         Visitor_Count: '0',
         Series_Catalog_JSON: '',
+        WhatsApp_Group_URL: '',
       }
     );
   });
@@ -495,7 +562,7 @@ export async function updateSettings(patch) {
   const sheets = getSheetsApi();
   await sheets.spreadsheets.values.update({
     spreadsheetId: process.env.GOOGLE_SHEET_ID,
-    range: 'Settings!A1:E2',
+    range: 'Settings!A1:F2',
     valueInputOption: 'USER_ENTERED',
     requestBody: {
       values: [SHEET_HEADERS.Settings, objectToRow(updated, SHEET_HEADERS.Settings)],

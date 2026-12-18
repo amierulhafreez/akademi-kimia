@@ -400,3 +400,28 @@ export function isEligibleForNotaKimiaVip(
   const unlocked = parseUnlockedList(student.Unlocked_Sessions || '');
   return requiredNos.every((no) => unlocked.includes(no));
 }
+
+export function formatMalaysiaWhatsapp(raw?: string | null): string {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  if (digits.startsWith('60') && digits.length >= 10) {
+    return `0${digits.slice(2)}`;
+  }
+  if (digits.startsWith('0')) {
+    return digits;
+  }
+  return `0${digits}`;
+}
+
+export function toWhatsAppLink(raw?: string | null, message?: string): string {
+  const digits = String(raw || '').replace(/\D/g, '');
+  if (!digits) return '';
+  let intl = digits;
+  if (digits.startsWith('0')) {
+    intl = `6${digits}`;
+  } else if (!digits.startsWith('60')) {
+    intl = `60${digits}`;
+  }
+  const base = `https://wa.me/${intl}`;
+  return message ? `${base}?text=${encodeURIComponent(message)}` : base;
+}

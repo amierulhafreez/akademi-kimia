@@ -3,6 +3,7 @@ import {
   getStudents,
   appendStudent,
   updateStudentById,
+  deleteStudentById,
   getSessions,
   updateSessionByNo,
   appendSession,
@@ -136,6 +137,7 @@ export default async function handler(req, res) {
           settings: {
             DuitNow_QR_Image_URL: settings.DuitNow_QR_Image_URL || '',
             Announcement_Banner: settings.Announcement_Banner || '',
+            WhatsApp_Group_URL: settings.WhatsApp_Group_URL || '',
           },
           seriesCatalog,
           sessions: sessions.map((s) => sanitizePublicSession(s, occupancy)),
@@ -207,6 +209,7 @@ export default async function handler(req, res) {
           settings: {
             DuitNow_QR_Image_URL: settings.DuitNow_QR_Image_URL || '',
             Announcement_Banner: settings.Announcement_Banner || '',
+            WhatsApp_Group_URL: settings.WhatsApp_Group_URL || '',
           },
           attendance: studentAttendance,
           sessions: visibleSessions.map((s) =>
@@ -747,6 +750,26 @@ export default async function handler(req, res) {
         return res.status(200).json({ isMockMode, student: updated });
       }
 
+      if (action === 'admin-delete-student') {
+        const user = await verifyUserFromRequest(req);
+        if (!user) return res.status(401).json({ error: 'Log masuk diperlukan.' });
+        const settings = await getSettings();
+        if (!isAdminEmail(user.email, settings)) {
+          return res.status(403).json({ error: 'Akses ditolak.' });
+        }
+
+        const { studentId } = body;
+        if (!studentId) {
+          return res.status(400).json({ error: 'studentId diperlukan.' });
+        }
+
+        const deleted = await deleteStudentById(studentId);
+        if (!deleted) {
+          return res.status(404).json({ error: 'Rekod pelajar tidak dijumpai.' });
+        }
+        return res.status(200).json({ isMockMode, deletedStudentId: studentId });
+      }
+
       if (action === 'admin-update-session') {
         const user = await verifyUserFromRequest(req);
         if (!user) return res.status(401).json({ error: 'Log masuk diperlukan.' });
@@ -801,6 +824,8 @@ export default async function handler(req, res) {
           patch.DuitNow_QR_Image_URL = String(body.DuitNow_QR_Image_URL);
         if (body.Announcement_Banner !== undefined)
           patch.Announcement_Banner = String(body.Announcement_Banner);
+        if (body.WhatsApp_Group_URL !== undefined)
+          patch.WhatsApp_Group_URL = String(body.WhatsApp_Group_URL).trim();
 
         const updated = await updateSettings(patch);
         return res.status(200).json({ isMockMode, settings: updated });

@@ -196,6 +196,18 @@ export async function adminUpdateStudent(
   return parseJsonResponse<{ student: StudentRecord }>(res);
 }
 
+export async function adminDeleteStudent(
+  token: string,
+  studentId: string,
+): Promise<{ deletedStudentId: string }> {
+  const res = await fetch('/api/sheets?action=admin-delete-student', {
+    method: 'POST',
+    headers: authHeaders(token),
+    body: JSON.stringify({ action: 'admin-delete-student', studentId }),
+  });
+  return parseJsonResponse<{ deletedStudentId: string }>(res);
+}
+
 export async function adminUpdateSession(
   token: string,
   payload: Partial<AdminSession> & { sessionNo: number },

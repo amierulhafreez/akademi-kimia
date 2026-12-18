@@ -87,6 +87,7 @@ export interface AppSettings {
   Announcement_Banner: string;
   Visitor_Count?: string;
   Series_Catalog_JSON?: string;
+  WhatsApp_Group_URL?: string;
 }
 
 export interface AuthUser {
