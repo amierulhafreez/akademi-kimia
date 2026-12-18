@@ -680,12 +680,48 @@ export default async function handler(req, res) {
           return res.status(403).json({ error: 'Akses ditolak.' });
         }
 
-        const { studentId, Payment_Status, Unlocked_Sessions } = body;
+        const {
+          studentId,
+          Payment_Status,
+          Unlocked_Sessions,
+          Full_Name,
+          Form_Level,
+          School_Name,
+          Student_Gmail,
+          Parent_Name,
+          Parent_WhatsApp,
+          Selected_Package,
+        } = body;
         if (!studentId) {
           return res.status(400).json({ error: 'studentId diperlukan.' });
         }
 
         const patch = {};
+        if (Full_Name !== undefined && String(Full_Name).trim()) {
+          patch.Full_Name = String(Full_Name).trim();
+        }
+        if (Form_Level !== undefined && ['F3', 'F4'].includes(String(Form_Level))) {
+          patch.Form_Level = String(Form_Level);
+        }
+        if (School_Name !== undefined && String(School_Name).trim()) {
+          patch.School_Name = String(School_Name).trim();
+        }
+        if (Student_Gmail !== undefined) {
+          const cleanEmail = String(Student_Gmail).trim().toLowerCase();
+          if (!cleanEmail.includes('@')) {
+            return res.status(400).json({ error: 'Format Emel Gmail Pelajar tidak sah.' });
+          }
+          patch.Student_Gmail = cleanEmail;
+        }
+        if (Parent_Name !== undefined) {
+          patch.Parent_Name = String(Parent_Name).trim();
+        }
+        if (Parent_WhatsApp !== undefined && String(Parent_WhatsApp).trim()) {
+          patch.Parent_WhatsApp = String(Parent_WhatsApp).trim();
+        }
+        if (Selected_Package !== undefined && String(Selected_Package).trim()) {
+          patch.Selected_Package = String(Selected_Package).trim();
+        }
         if (Payment_Status && ['Pending', 'Active', 'Rejected'].includes(Payment_Status)) {
           patch.Payment_Status = Payment_Status;
         }

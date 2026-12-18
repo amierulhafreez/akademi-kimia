@@ -51,6 +51,7 @@ import {
 import type {
   AdminOverviewResponse,
   AdminSession,
+  FormLevel,
   SeriesDefinition,
   StudentRecord,
 } from '../types';
@@ -84,6 +85,18 @@ export function AdminDashboardPage({
   const [editingStudent, setEditingStudent] = useState<StudentRecord | null>(null);
   const [editSessions, setEditSessions] = useState<number[]>([]);
   const [savingStudentId, setSavingStudentId] = useState<string | null>(null);
+
+  // Edit student profile modal state
+  const [editingProfileStudent, setEditingProfileStudent] = useState<StudentRecord | null>(null);
+  const [profileForm, setProfileForm] = useState({
+    Full_Name: '',
+    Student_Gmail: '',
+    Form_Level: 'F4' as FormLevel,
+    School_Name: '',
+    Parent_Name: '',
+    Parent_WhatsApp: '',
+    Selected_Package: '',
+  });
 
   // Session inline drafts
   const [sessionDrafts, setSessionDrafts] = useState<Record<number, AdminSession>>({});
@@ -240,6 +253,41 @@ export function AdminDashboardPage({
   const openEditSessionsModal = (student: StudentRecord) => {
     setEditingStudent(student);
     setEditSessions(parseUnlockedList(student.Unlocked_Sessions));
+  };
+
+  const openEditProfileModal = (student: StudentRecord) => {
+    setEditingProfileStudent(student);
+    setProfileForm({
+      Full_Name: student.Full_Name || '',
+      Student_Gmail: student.Student_Gmail || '',
+      Form_Level: student.Form_Level === 'F3' ? 'F3' : 'F4',
+      School_Name: student.School_Name || '',
+      Parent_Name: student.Parent_Name || '',
+      Parent_WhatsApp: student.Parent_WhatsApp || '',
+      Selected_Package: student.Selected_Package || '',
+    });
+  };
+
+  const handleSaveEditedProfile = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!token || !editingProfileStudent) return;
+    setSavingStudentId(editingProfileStudent.Student_ID);
+    try {
+      await adminUpdateStudent(token, {
+        studentId: editingProfileStudent.Student_ID,
+        ...profileForm,
+      });
+      showToast(
+        `Maklumat pelajar ${profileForm.Full_Name} (${editingProfileStudent.Student_ID}) berjaya dikemas kini.`,
+        'success',
+      );
+      setEditingProfileStudent(null);
+      await loadOverview();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal menyimpan maklumat pelajar.', 'error');
+    } finally {
+      setSavingStudentId(null);
+    }
   };
 
   const handleSaveEditedSessions = async () => {
@@ -997,6 +1045,14 @@ export function AdminDashboardPage({
                             Approve &amp; Buka Akses
                           </button>
                         )}
+                        <button
+                          type="button"
+                          onClick={() => openEditProfileModal(student)}
+                          className="inline-flex items-center gap-1 rounded-xl border border-blue-200 bg-blue-50 px-2.5 py-1.5 text-xs font-bold text-[#2563EB] hover:bg-blue-100"
+                        >
+                          <Edit3 className="h-3.5 w-3.5" />
+                          Edit Profil
+                        </button>
                         <button
                           type="button"
                           onClick={() => openEditSessionsModal(student)}
@@ -1859,6 +1915,146 @@ export function AdminDashboardPage({
                 className="rounded-xl bg-[#0F172A] px-4 py-2 text-xs font-bold text-white hover:bg-slate-800 disabled:opacity-60"
               >
                 {creatingSession ? 'Menambah...' : 'Tambah Sesi'}
+              </button>
+            </div>
+          </form>
+        </div>
+      )}
+
+      {/* Modal: Edit Maklumat Pelajar */}
+      {editingProfileStudent && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+          <form onSubmit={handleSaveEditedProfile} className="glass-card relative w-full max-w-lg p-6">
+            <button
+              type="button"
+              onClick={() => setEditingProfileStudent(null)}
+              className="absolute right-4 top-4 rounded-full p-1.5 text-slate-500 hover:bg-slate-100"
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            <h3 className="text-lg font-extrabold text-[#0F172A]">
+              Edit Maklumat Pelajar
+            </h3>
+            <p className="mt-0.5 font-mono text-xs text-slate-500">
+              {editingProfileStudent.Student_ID} • Perubahan disimpan terus ke Google Sheets
+            </p>
+
+            <div className="mt-4 grid gap-3 sm:grid-cols-2">
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  Nama Penuh Pelajar *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={profileForm.Full_Name}
+                  onChange={(e) => setProfileForm((p) => ({ ...p, Full_Name: e.target.value }))}
+                  className="glass-input w-full rounded-xl px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  Emel Gmail Pelajar *
+                </label>
+                <input
+                  type="email"
+                  required
+                  value={profileForm.Student_Gmail}
+                  onChange={(e) => setProfileForm((p) => ({ ...p, Student_Gmail: e.target.value }))}
+                  className="glass-input w-full rounded-xl px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  Tingkatan *
+                </label>
+                <select
+                  value={profileForm.Form_Level}
+                  onChange={(e) =>
+                    setProfileForm((p) => ({ ...p, Form_Level: e.target.value as FormLevel }))
+                  }
+                  className="glass-input w-full rounded-xl px-3 py-2 text-sm"
+                >
+                  <option value="F3">Tingkatan 3</option>
+                  <option value="F4">Tingkatan 4</option>
+                </select>
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  Nama Sekolah *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={profileForm.School_Name}
+                  onChange={(e) => setProfileForm((p) => ({ ...p, School_Name: e.target.value }))}
+                  className="glass-input w-full rounded-xl px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  Nama Ibu / Bapa / Waris
+                </label>
+                <input
+                  type="text"
+                  value={profileForm.Parent_Name}
+                  onChange={(e) => setProfileForm((p) => ({ ...p, Parent_Name: e.target.value }))}
+                  className="glass-input w-full rounded-xl px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div>
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  No. WhatsApp Waris *
+                </label>
+                <input
+                  type="text"
+                  required
+                  value={profileForm.Parent_WhatsApp}
+                  onChange={(e) =>
+                    setProfileForm((p) => ({ ...p, Parent_WhatsApp: e.target.value }))
+                  }
+                  className="glass-input w-full rounded-xl px-3 py-2 text-sm"
+                />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  Label Pakej Dipilih
+                </label>
+                <input
+                  type="text"
+                  value={profileForm.Selected_Package}
+                  onChange={(e) =>
+                    setProfileForm((p) => ({ ...p, Selected_Package: e.target.value }))
+                  }
+                  className="glass-input w-full rounded-xl px-3 py-2 text-sm"
+                />
+              </div>
+            </div>
+
+            <div className="mt-5 flex justify-end gap-2">
+              <button
+                type="button"
+                onClick={() => setEditingProfileStudent(null)}
+                className="rounded-xl border border-slate-200 bg-white px-4 py-2 text-xs font-bold text-slate-700"
+              >
+                Batal
+              </button>
+              <button
+                type="submit"
+                disabled={savingStudentId === editingProfileStudent.Student_ID}
+                className="inline-flex items-center gap-1.5 rounded-xl bg-[#2563EB] px-4 py-2 text-xs font-bold text-white hover:bg-blue-700 disabled:opacity-60"
+              >
+                <Save className="h-3.5 w-3.5" />
+                {savingStudentId === editingProfileStudent.Student_ID
+                  ? 'Menyimpan...'
+                  : 'Simpan Maklumat'}
               </button>
             </div>
           </form>

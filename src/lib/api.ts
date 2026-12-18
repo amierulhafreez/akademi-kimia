@@ -179,6 +179,13 @@ export async function adminUpdateStudent(
     studentId: string;
     Payment_Status?: PaymentStatus;
     Unlocked_Sessions?: number[] | string;
+    Full_Name?: string;
+    Form_Level?: FormLevel;
+    School_Name?: string;
+    Student_Gmail?: string;
+    Parent_Name?: string;
+    Parent_WhatsApp?: string;
+    Selected_Package?: string;
   },
 ): Promise<{ student: StudentRecord }> {
   const res = await fetch('/api/sheets?action=admin-update-student', {
