@@ -51,6 +51,7 @@ export const SHEET_HEADERS = {
     'Visitor_Count',
     'Series_Catalog_JSON',
     'WhatsApp_Group_URL',
+    'Contact_WhatsApp',
   ],
 };
 
@@ -530,7 +531,7 @@ export async function getSettings() {
     const sheets = getSheetsApi();
     const res = await sheets.spreadsheets.values.get({
       spreadsheetId: process.env.GOOGLE_SHEET_ID,
-      range: 'Settings!A1:F2',
+      range: 'Settings!A1:G2',
     });
     const list = rowsToObjects(res.data.values || [], SHEET_HEADERS.Settings);
     return (
@@ -541,6 +542,7 @@ export async function getSettings() {
         Visitor_Count: '0',
         Series_Catalog_JSON: '',
         WhatsApp_Group_URL: '',
+        Contact_WhatsApp: '',
       }
     );
   });
@@ -562,7 +564,7 @@ export async function updateSettings(patch) {
   const sheets = getSheetsApi();
   await sheets.spreadsheets.values.update({
     spreadsheetId: process.env.GOOGLE_SHEET_ID,
-    range: 'Settings!A1:F2',
+    range: 'Settings!A1:G2',
     valueInputOption: 'USER_ENTERED',
     requestBody: {
       values: [SHEET_HEADERS.Settings, objectToRow(updated, SHEET_HEADERS.Settings)],

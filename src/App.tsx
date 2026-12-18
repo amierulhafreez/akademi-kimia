@@ -5,12 +5,13 @@ import { ToastProvider } from './components/Toast';
 import { Navbar } from './components/Navbar';
 import { LoginModal } from './components/LoginModal';
 import { EnrollmentModal } from './components/EnrollmentModal';
+import { FeedbackModal } from './components/FeedbackModal';
 import { LandingPage } from './pages/LandingPage';
 import { StudentPortalPage } from './pages/StudentPortalPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { fetchPublicData, trackSiteVisit } from './lib/api';
-import { ECOSYSTEM_LINKS, SERIES_CATALOG } from './data/curriculum';
-import { Eye } from 'lucide-react';
+import { ECOSYSTEM_LINKS, SERIES_CATALOG, toWhatsAppLink } from './data/curriculum';
+import { Eye, MessageCircle, MessageSquareQuote } from 'lucide-react';
 import type { AppSettings, PackageId, PublicSession, SeriesDefinition } from './types';
 
 let visitTrackedInMemory = false;
@@ -28,6 +29,7 @@ function AppShell() {
 
   const [loginOpen, setLoginOpen] = useState(false);
   const [enrollOpen, setEnrollOpen] = useState(false);
+  const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [enrollPackageId, setEnrollPackageId] = useState<PackageId>('full');
   const [enrollSessionNo, setEnrollSessionNo] = useState<number | null>(null);
   const [enrollSeriesId, setEnrollSeriesId] = useState<string>('siri-persediaan-f4-f5');
@@ -75,6 +77,18 @@ function AppShell() {
     setEnrollSeriesId(seriesId);
     setEnrollOpen(true);
   };
+
+  const cikguWhatsappHref = (() => {
+    const raw = (settings.Contact_WhatsApp || '').trim();
+    if (!raw) return 'https://wa.me/amierulhafreez';
+    if (raw.startsWith('http://') || raw.startsWith('https://')) return raw;
+    return (
+      toWhatsAppLink(
+        raw,
+        'Salam sejahtera Cikgu Hafreez, saya ingin bertanya mengenai Akademi Kimia.',
+      ) || 'https://wa.me/amierulhafreez'
+    );
+  })();
 
   return (
     <div className="liquid-canvas min-h-screen text-[#0F172A]">
@@ -134,23 +148,66 @@ function AppShell() {
               </p>
             )}
           </div>
-          <div className="flex flex-wrap justify-center gap-4 font-semibold">
-            {ECOSYSTEM_LINKS.map((item) => (
+          <div className="flex flex-col items-center gap-3 sm:items-end">
+            <div className="flex flex-wrap justify-center gap-2">
               <a
-                key={item.domain}
-                href={item.url}
+                href={cikguWhatsappHref}
                 target="_blank"
                 rel="noreferrer"
-                className="hover:text-[#2563EB]"
+                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 font-bold text-emerald-700 transition hover:bg-emerald-100"
               >
-                {item.domain === 'cikguhafreez.my' ? item.domain : item.name}
+                <MessageCircle className="h-3.5 w-3.5 text-[#25D366]" />
+                Hubungi Cikgu Hafreez (WhatsApp)
               </a>
-            ))}
+              <button
+                type="button"
+                onClick={() => setFeedbackOpen(true)}
+                className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 font-bold text-[#2563EB] transition hover:bg-blue-100"
+              >
+                <MessageSquareQuote className="h-3.5 w-3.5" />
+                Borang Maklum Balas
+              </button>
+            </div>
+            <div className="flex flex-wrap justify-center gap-4 font-semibold">
+              {ECOSYSTEM_LINKS.map((item) => (
+                <a
+                  key={item.domain}
+                  href={item.url}
+                  target="_blank"
+                  rel="noreferrer"
+                  className="hover:text-[#2563EB]"
+                >
+                  {item.domain === 'cikguhafreez.my' ? item.domain : item.name}
+                </a>
+              ))}
+            </div>
           </div>
         </div>
       </footer>
 
+      {/* Floating Quick Help & Feedback Bar */}
+      <div className="fixed bottom-4 right-4 z-40 flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => setFeedbackOpen(true)}
+          className="inline-flex items-center gap-1.5 rounded-full border border-white/60 bg-[#0F172A]/90 px-3.5 py-2.5 text-xs font-bold text-white shadow-xl backdrop-blur-md transition hover:scale-105 hover:bg-[#0F172A]"
+        >
+          <MessageSquareQuote className="h-4 w-4 text-[#F59E0B]" />
+          <span className="hidden sm:inline">Maklum Balas</span>
+        </button>
+        <a
+          href={cikguWhatsappHref}
+          target="_blank"
+          rel="noreferrer"
+          className="inline-flex items-center gap-1.5 rounded-full border border-white/50 bg-[#25D366] px-4 py-2.5 text-xs font-extrabold text-white shadow-xl transition hover:scale-105 hover:bg-emerald-600"
+        >
+          <MessageCircle className="h-4 w-4" />
+          <span>Hubungi Cikgu</span>
+        </a>
+      </div>
+
       <LoginModal open={loginOpen} onClose={() => setLoginOpen(false)} />
+      <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
 
       <EnrollmentModal
         open={enrollOpen}

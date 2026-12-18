@@ -115,6 +115,7 @@ export function AdminDashboardPage({
     DuitNow_QR_Image_URL: '',
     Announcement_Banner: '',
     WhatsApp_Group_URL: '',
+    Contact_WhatsApp: '',
   });
   const [savingSettings, setSavingSettings] = useState(false);
   const [syncingTelegram, setSyncingTelegram] = useState(false);
@@ -166,6 +167,7 @@ export function AdminDashboardPage({
         DuitNow_QR_Image_URL: res.settings.DuitNow_QR_Image_URL || '',
         Announcement_Banner: res.settings.Announcement_Banner || '',
         WhatsApp_Group_URL: res.settings.WhatsApp_Group_URL || '',
+        Contact_WhatsApp: res.settings.Contact_WhatsApp || '',
       });
     } catch (err) {
       setError(
@@ -1253,6 +1255,23 @@ export function AdminDashboardPage({
                 />
                 <p className="mt-1 text-[11px] text-slate-500">
                   Jika diisi, butang &quot;Sertai Group Komuniti&quot; akan dipaparkan dalam Portal Pelajar Aktif dan pilihan &quot;Hantar Jemputan&quot; akan muncul selepas kelulusan Admin.
+                </p>
+              </div>
+              <div className="md:col-span-3">
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  No. WhatsApp / Pautan Hubungi Cikgu Hafreez (Contact_WhatsApp)
+                </label>
+                <input
+                  type="text"
+                  value={settingsDraft.Contact_WhatsApp}
+                  onChange={(e) =>
+                    setSettingsDraft((p) => ({ ...p, Contact_WhatsApp: e.target.value }))
+                  }
+                  placeholder="Contoh: 0123456789 atau https://wa.me/amierulhafreez"
+                  className="glass-input w-full rounded-xl px-3.5 py-2 text-sm"
+                />
+                <p className="mt-1 text-[11px] text-slate-500">
+                  Digunakan untuk butang &quot;Hubungi Cikgu (WhatsApp)&quot; di seluruh web. Jika dibiarkan kosong, pautan lalai https://wa.me/amierulhafreez digunakan.
                 </p>
               </div>
             </div>

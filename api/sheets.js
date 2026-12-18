@@ -138,6 +138,7 @@ export default async function handler(req, res) {
             DuitNow_QR_Image_URL: settings.DuitNow_QR_Image_URL || '',
             Announcement_Banner: settings.Announcement_Banner || '',
             WhatsApp_Group_URL: settings.WhatsApp_Group_URL || '',
+            Contact_WhatsApp: settings.Contact_WhatsApp || '',
           },
           seriesCatalog,
           sessions: sessions.map((s) => sanitizePublicSession(s, occupancy)),
@@ -210,6 +211,7 @@ export default async function handler(req, res) {
             DuitNow_QR_Image_URL: settings.DuitNow_QR_Image_URL || '',
             Announcement_Banner: settings.Announcement_Banner || '',
             WhatsApp_Group_URL: settings.WhatsApp_Group_URL || '',
+            Contact_WhatsApp: settings.Contact_WhatsApp || '',
           },
           attendance: studentAttendance,
           sessions: visibleSessions.map((s) =>
@@ -826,6 +828,8 @@ export default async function handler(req, res) {
           patch.Announcement_Banner = String(body.Announcement_Banner);
         if (body.WhatsApp_Group_URL !== undefined)
           patch.WhatsApp_Group_URL = String(body.WhatsApp_Group_URL).trim();
+        if (body.Contact_WhatsApp !== undefined)
+          patch.Contact_WhatsApp = String(body.Contact_WhatsApp).trim();
 
         const updated = await updateSettings(patch);
         return res.status(200).json({ isMockMode, settings: updated });

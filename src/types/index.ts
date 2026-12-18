@@ -88,6 +88,7 @@ export interface AppSettings {
   Visitor_Count?: string;
   Series_Catalog_JSON?: string;
   WhatsApp_Group_URL?: string;
+  Contact_WhatsApp?: string;
 }
 
 export interface AuthUser {
