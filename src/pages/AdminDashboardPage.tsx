@@ -2478,8 +2478,10 @@ export function AdminDashboardPage({
                   type="text"
                   required
                   value={profileForm.Full_Name}
-                  onChange={(e) => setProfileForm((p) => ({ ...p, Full_Name: e.target.value }))}
-                  className="glass-input w-full rounded-xl px-3 py-2 text-sm"
+                  onChange={(e) =>
+                    setProfileForm((p) => ({ ...p, Full_Name: e.target.value.toUpperCase() }))
+                  }
+                  className="glass-input w-full rounded-xl px-3 py-2 text-sm uppercase"
                 />
               </div>
 
@@ -2520,8 +2522,10 @@ export function AdminDashboardPage({
                   type="text"
                   required
                   value={profileForm.School_Name}
-                  onChange={(e) => setProfileForm((p) => ({ ...p, School_Name: e.target.value }))}
-                  className="glass-input w-full rounded-xl px-3 py-2 text-sm"
+                  onChange={(e) =>
+                    setProfileForm((p) => ({ ...p, School_Name: e.target.value.toUpperCase() }))
+                  }
+                  className="glass-input w-full rounded-xl px-3 py-2 text-sm uppercase"
                 />
               </div>
 

@@ -468,9 +468,9 @@ export default async function handler(req, res) {
 
         if (duplicate && duplicate.Payment_Status === 'Rejected') {
           const updated = await updateStudentById(duplicate.Student_ID, {
-            Full_Name: Full_Name.trim(),
+            Full_Name: Full_Name.trim().toUpperCase(),
             Form_Level: normalizedForm,
-            School_Name: School_Name.trim(),
+            School_Name: School_Name.trim().toUpperCase(),
             Parent_Name: Parent_Name?.trim() || '',
             Parent_WhatsApp: Parent_WhatsApp.trim(),
             Selected_Package: Selected_Package.trim(),
@@ -493,9 +493,9 @@ export default async function handler(req, res) {
             'AK-2026',
             existingStudents.map((s) => s.Student_ID),
           ),
-          Full_Name: Full_Name.trim(),
+          Full_Name: Full_Name.trim().toUpperCase(),
           Form_Level: normalizedForm,
-          School_Name: School_Name.trim(),
+          School_Name: School_Name.trim().toUpperCase(),
           Student_Gmail: email,
           Parent_Name: Parent_Name?.trim() || '',
           Parent_WhatsApp: Parent_WhatsApp.trim(),
@@ -703,13 +703,13 @@ export default async function handler(req, res) {
 
         const patch = {};
         if (Full_Name !== undefined && String(Full_Name).trim()) {
-          patch.Full_Name = String(Full_Name).trim();
+          patch.Full_Name = String(Full_Name).trim().toUpperCase();
         }
         if (Form_Level !== undefined && ['F3', 'F4'].includes(String(Form_Level))) {
           patch.Form_Level = String(Form_Level);
         }
         if (School_Name !== undefined && String(School_Name).trim()) {
-          patch.School_Name = String(School_Name).trim();
+          patch.School_Name = String(School_Name).trim().toUpperCase();
         }
         if (Student_Gmail !== undefined) {
           const cleanEmail = String(Student_Gmail).trim().toLowerCase();

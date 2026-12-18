@@ -75,7 +75,7 @@ export function EnrollmentModal({
   const [customSessions, setCustomSessions] = useState<number[]>(
     currentSeries.sessionNos.slice(0, 2),
   );
-  const [fullName, setFullName] = useState(prefillName);
+  const [fullName, setFullName] = useState(prefillName.toUpperCase());
   const [formLevel, setFormLevel] = useState<FormLevel>('F4');
   const [schoolName, setSchoolName] = useState('');
   const [studentGmail, setStudentGmail] = useState(prefillEmail);
@@ -228,9 +228,9 @@ export function EnrollmentModal({
           : activePackage.name;
 
       const regRes = await registerStudent({
-        Full_Name: fullName.trim(),
+        Full_Name: fullName.trim().toUpperCase(),
         Form_Level: formLevel,
-        School_Name: schoolName.trim(),
+        School_Name: schoolName.trim().toUpperCase(),
         Student_Gmail: studentGmail.trim().toLowerCase(),
         Parent_Name: parentName.trim(),
         Parent_WhatsApp: parentWhatsapp.trim(),
@@ -516,9 +516,9 @@ export function EnrollmentModal({
                     required
                     type="text"
                     value={fullName}
-                    onChange={(e) => setFullName(e.target.value)}
-                    placeholder="Contoh: Ahmad Danial bin Hakim"
-                    className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+                    onChange={(e) => setFullName(e.target.value.toUpperCase())}
+                    placeholder="CONTOH: AHMAD DANIAL BIN HAKIM"
+                    className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm uppercase"
                   />
                 </div>
 
@@ -544,9 +544,9 @@ export function EnrollmentModal({
                     required
                     type="text"
                     value={schoolName}
-                    onChange={(e) => setSchoolName(e.target.value)}
-                    placeholder="Contoh: MRSM Bagan Datuk"
-                    className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm"
+                    onChange={(e) => setSchoolName(e.target.value.toUpperCase())}
+                    placeholder="CONTOH: MRSM BAGAN DATUK"
+                    className="glass-input w-full rounded-xl px-3.5 py-2.5 text-sm uppercase"
                   />
                 </div>
 
