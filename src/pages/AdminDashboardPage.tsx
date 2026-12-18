@@ -93,6 +93,7 @@ export function AdminDashboardPage({
 
   // Edit student profile modal state
   const [editingProfileStudent, setEditingProfileStudent] = useState<StudentRecord | null>(null);
+  const [approvedInviteStudent, setApprovedInviteStudent] = useState<StudentRecord | null>(null);
   const [profileForm, setProfileForm] = useState({
     Full_Name: '',
     Student_Gmail: '',
@@ -233,8 +234,11 @@ export function AdminDashboardPage({
     if (!token) return;
     setSavingStudentId(studentId);
     try {
-      await adminUpdateStudent(token, { studentId, Payment_Status: 'Active' });
+      const res = await adminUpdateStudent(token, { studentId, Payment_Status: 'Active' });
       showToast(`Pelajar ${studentId} diluluskan & akses portal dibuka.`, 'success');
+      if (res.student) {
+        setApprovedInviteStudent(res.student);
+      }
       await loadOverview();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Gagal meluluskan pelajar.', 'error');
@@ -1051,11 +1055,11 @@ export function AdminDashboardPage({
                             <a
                               href={toWhatsAppLink(
                                 student.Parent_WhatsApp,
-                                `Salam sejahtera ${student.Parent_Name || 'Tuan/Puan'}, terima kasih kerana mendaftar ${student.Full_Name} untuk ${studentSeries.code}. Sila sertai Group WhatsApp rasmi kelas melalui pautan berikut: ${data.settings.WhatsApp_Group_URL}`,
+                                `Salam sejahtera ${student.Parent_Name || 'Tuan/Puan'}, pendaftaran ${student.Full_Name} untuk ${studentSeries.code} telah disahkan! Sila sertai Group Komuniti Rasmi kelas melalui pautan berikut: ${data.settings.WhatsApp_Group_URL}`,
                               )}
                               target="_blank"
                               rel="noreferrer"
-                              className="inline-flex items-center gap-1 rounded-lg border border-blue-200 bg-blue-50 px-2 py-0.5 text-[11px] font-bold text-[#2563EB] hover:bg-blue-100"
+                              className="inline-flex items-center gap-1 rounded-lg border border-sky-200 bg-sky-50 px-2 py-0.5 text-[11px] font-bold text-sky-700 hover:bg-sky-100"
                             >
                               <Users className="h-3 w-3" />
                               Jemput Group
@@ -1236,7 +1240,7 @@ export function AdminDashboardPage({
               </div>
               <div className="md:col-span-3">
                 <label className="mb-1 block text-xs font-bold text-slate-700">
-                  Pautan Jemputan Group WhatsApp Rasmi (WhatsApp_Group_URL)
+                  Pautan Jemputan Komuniti Rasmi (Telegram / WhatsApp)
                 </label>
                 <input
                   type="url"
@@ -1244,11 +1248,11 @@ export function AdminDashboardPage({
                   onChange={(e) =>
                     setSettingsDraft((p) => ({ ...p, WhatsApp_Group_URL: e.target.value }))
                   }
-                  placeholder="https://chat.whatsapp.com/..."
+                  placeholder="https://t.me/+... atau https://chat.whatsapp.com/..."
                   className="glass-input w-full rounded-xl px-3.5 py-2 text-sm"
                 />
                 <p className="mt-1 text-[11px] text-slate-500">
-                  Jika diisi, butang &quot;Sertai Group WhatsApp&quot; akan dipaparkan dalam Portal Pelajar Aktif dan butang &quot;Jemput Group&quot; akan aktif di senarai Admin.
+                  Jika diisi, butang &quot;Sertai Group Komuniti&quot; akan dipaparkan dalam Portal Pelajar Aktif dan pilihan &quot;Hantar Jemputan&quot; akan muncul selepas kelulusan Admin.
                 </p>
               </div>
             </div>
@@ -2168,6 +2172,95 @@ export function AdminDashboardPage({
               </button>
             </div>
           </form>
+        </div>
+      )}
+
+      {/* Modal: Hantar Jemputan Group Selepas Approve */}
+      {approvedInviteStudent && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-900/50 p-4 backdrop-blur-sm">
+          <div className="glass-card relative w-full max-w-md p-6">
+            <button
+              type="button"
+              onClick={() => setApprovedInviteStudent(null)}
+              className="absolute right-4 top-4 rounded-full p-1.5 text-slate-500 hover:bg-slate-100"
+            >
+              <X className="h-4 w-4" />
+            </button>
+
+            <div className="flex items-center gap-2.5">
+              <div className="flex h-10 w-10 items-center justify-center rounded-2xl bg-emerald-100 text-emerald-700">
+                <CheckCircle2 className="h-5 w-5" />
+              </div>
+              <div>
+                <h3 className="text-base font-extrabold text-[#0F172A]">
+                  Akses Portal Diaktifkan!
+                </h3>
+                <p className="text-xs text-slate-500">
+                  {approvedInviteStudent.Full_Name} ({approvedInviteStudent.Student_ID})
+                </p>
+              </div>
+            </div>
+
+            {(() => {
+              const sSeries = getSeriesById(
+                resolveStudentSeriesId(approvedInviteStudent, catalog),
+                catalog,
+              );
+              const groupUrl = data.settings.WhatsApp_Group_URL || '';
+              const inviteMessage = [
+                `Salam sejahtera ${approvedInviteStudent.Parent_Name || 'Tuan/Puan'},`,
+                ``,
+                `Pendaftaran *${approvedInviteStudent.Full_Name}* untuk *${sSeries.code} (${sSeries.title})* telah disahkan dan diaktifkan! 🎉`,
+                ``,
+                `📌 *Log Masuk Portal Pelajar:* https://akademikimia.cikguhafreez.my/portal`,
+                `(Gunakan emel: ${approvedInviteStudent.Student_Gmail})`,
+                ...(groupUrl
+                  ? [
+                      ``,
+                      `💬 *Sertai Group Komuniti Rasmi Akademi Kimia:* ${groupUrl}`,
+                    ]
+                  : []),
+                ``,
+                `Terima kasih! — Cikgu Hafreez`,
+              ].join('\n');
+
+              const waHref = toWhatsAppLink(approvedInviteStudent.Parent_WhatsApp, inviteMessage);
+
+              return (
+                <div className="mt-4 space-y-4">
+                  <div className="rounded-2xl border border-slate-200 bg-slate-50/90 p-3 text-xs leading-relaxed text-slate-700 whitespace-pre-line">
+                    {inviteMessage}
+                  </div>
+
+                  <div className="flex flex-col gap-2 sm:flex-row">
+                    {waHref && (
+                      <a
+                        href={waHref}
+                        target="_blank"
+                        rel="noreferrer"
+                        onClick={() => setApprovedInviteStudent(null)}
+                        className="inline-flex flex-1 items-center justify-center gap-1.5 rounded-xl bg-emerald-600 px-4 py-2.5 text-xs font-bold text-white hover:bg-emerald-700"
+                      >
+                        <MessageCircle className="h-4 w-4" />
+                        Hantar ke WhatsApp Waris
+                      </a>
+                    )}
+                    <button
+                      type="button"
+                      onClick={async () => {
+                        await navigator.clipboard.writeText(inviteMessage);
+                        showToast('Mesej jemputan berjaya disalin!', 'success');
+                      }}
+                      className="inline-flex items-center justify-center gap-1.5 rounded-xl border border-slate-200 bg-white px-4 py-2.5 text-xs font-bold text-slate-700 hover:bg-slate-50"
+                    >
+                      <Copy className="h-3.5 w-3.5" />
+                      Salin Mesej
+                    </button>
+                  </div>
+                </div>
+              );
+            })()}
+          </div>
         </div>
       )}
     </main>
