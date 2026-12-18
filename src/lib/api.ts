@@ -13,10 +13,18 @@ import type {
 
 async function parseJsonResponse<T>(res: Response): Promise<T> {
   const text = await res.text();
+  if (res.status === 413) {
+    throw new Error(
+      'Saiz fail terlalu besar untuk pelayan (had 3MB setiap fail). Sila kecilkan saiz fail atau muat naik fail berasingan.',
+    );
+  }
   let data: unknown = {};
   try {
     data = text ? JSON.parse(text) : {};
   } catch {
+    if (!res.ok) {
+      throw new Error(`Ralat pelayan (HTTP ${res.status}).`);
+    }
     throw new Error('Respons pelayan tidak sah.');
   }
 

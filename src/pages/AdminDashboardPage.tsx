@@ -49,8 +49,10 @@ import {
   getSeriesForSession,
   isEligibleForNotaKimiaVip,
   isSessionInSeries,
+  parseSessionMaterials,
   parseUnlockedList,
   resolveStudentSeriesId,
+  serializeSessionMaterials,
   toWhatsAppLink,
 } from '../data/curriculum';
 import type {
@@ -573,54 +575,132 @@ export function AdminDashboardPage({
     }
   };
 
+  const [manualMaterialUrl, setManualMaterialUrl] = useState<Record<string, string>>({});
+
+  const persistSessionMaterialList = async (
+    sessionNo: number,
+    fieldName: 'Worksheet_PDF_URL' | 'Answer_PDF_URL',
+    nextMaterials: { name: string; url: string }[],
+  ) => {
+    if (!token) return;
+    const serialized = serializeSessionMaterials(nextMaterials);
+    handleSessionFieldChange(sessionNo, fieldName, serialized);
+    await adminUpdateSession(token, {
+      sessionNo,
+      [fieldName]: serialized,
+    });
+    await loadOverview();
+  };
+
+  const handleRemoveSessionMaterial = async (
+    sessionNo: number,
+    fieldName: 'Worksheet_PDF_URL' | 'Answer_PDF_URL',
+    indexToRemove: number,
+  ) => {
+    if (!token) return;
+    const currentRaw = sessionDrafts[sessionNo]?.[fieldName] || '';
+    const currentList = parseSessionMaterials(currentRaw);
+    const nextList = currentList.filter((_, idx) => idx !== indexToRemove);
+    try {
+      await persistSessionMaterialList(sessionNo, fieldName, nextList);
+      showToast('Fail bahan berjaya dipadam daripada sesi.', 'success');
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Gagal memadam fail bahan.',
+        'error',
+      );
+    }
+  };
+
+  const handleAddManualMaterialUrl = async (
+    sessionNo: number,
+    fieldName: 'Worksheet_PDF_URL' | 'Answer_PDF_URL',
+  ) => {
+    const key = `${sessionNo}-${fieldName}`;
+    const rawUrl = (manualMaterialUrl[key] || '').trim();
+    if (!rawUrl) return;
+    if (!/^https?:\/\//i.test(rawUrl)) {
+      showToast('Sila masukkan pautan URL yang sah bermula dengan http:// atau https://', 'error');
+      return;
+    }
+    const currentRaw = sessionDrafts[sessionNo]?.[fieldName] || '';
+    const currentList = parseSessionMaterials(currentRaw);
+    const nextList = [
+      ...currentList,
+      { name: `Pautan Bahan ${currentList.length + 1}`, url: rawUrl },
+    ];
+    try {
+      await persistSessionMaterialList(sessionNo, fieldName, nextList);
+      setManualMaterialUrl((prev) => ({ ...prev, [key]: '' }));
+      showToast('Pautan bahan berjaya ditambah.', 'success');
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Gagal menambah pautan bahan.',
+        'error',
+      );
+    }
+  };
+
   const handleUploadSessionPdf = async (
     sessionNo: number,
     uploadKind: 'module' | 'answer',
-    file: File | undefined,
+    filesInput: FileList | File[] | null | undefined,
   ) => {
-    if (!token || !file) return;
-    if (file.type !== 'application/pdf' && !file.name.toLowerCase().endsWith('.pdf')) {
-      showToast('Sila pilih fail dalam format PDF sahaja.', 'error');
-      return;
-    }
-    if (file.size > 4 * 1024 * 1024) {
-      showToast('Saiz fail PDF mestilah di bawah 4MB.', 'error');
+    const files = Array.from(filesInput || []);
+    if (!token || files.length === 0) return;
+
+    const maxBytes = 3 * 1024 * 1024;
+    const oversized = files.filter((f) => f.size > maxBytes);
+    if (oversized.length > 0) {
+      showToast(
+        `Fail "${oversized[0].name}" melebihi had 3MB bagi setiap fail. Sila kecilkan saiz fail atau asingkan fail.`,
+        'error',
+      );
       return;
     }
 
     const uploadKey = `${sessionNo}-${uploadKind}`;
+    const fieldName = uploadKind === 'module' ? 'Worksheet_PDF_URL' : 'Answer_PDF_URL';
     setUploadingPdfKey(uploadKey);
     try {
-      const base64 = await new Promise<string>((resolve, reject) => {
-        const reader = new FileReader();
-        reader.onload = () => resolve(String(reader.result || ''));
-        reader.onerror = () => reject(new Error('Gagal membaca fail PDF.'));
-        reader.readAsDataURL(file);
-      });
+      let currentList = parseSessionMaterials(sessionDrafts[sessionNo]?.[fieldName] || '');
+      let uploadedCount = 0;
 
-      const uploaded = await adminUploadSessionPdf(token, {
-        fileName: file.name,
-        mimeType: 'application/pdf',
-        fileBase64: base64,
-        uploadKind,
-        sessionNo,
-      });
+      for (const file of files) {
+        const base64 = await new Promise<string>((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(String(reader.result || ''));
+          reader.onerror = () => reject(new Error(`Gagal membaca fail ${file.name}.`));
+          reader.readAsDataURL(file);
+        });
 
-      const fieldName = uploadKind === 'module' ? 'Worksheet_PDF_URL' : 'Answer_PDF_URL';
-      handleSessionFieldChange(sessionNo, fieldName, uploaded.fileUrl);
+        const uploaded = await adminUploadSessionPdf(token, {
+          fileName: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          fileBase64: base64,
+          uploadKind,
+          sessionNo,
+        });
+
+        currentList = [...currentList, { name: file.name, url: uploaded.fileUrl }];
+        uploadedCount += 1;
+      }
+
+      const serialized = serializeSessionMaterials(currentList);
+      handleSessionFieldChange(sessionNo, fieldName, serialized);
 
       await adminUpdateSession(token, {
         sessionNo,
-        [fieldName]: uploaded.fileUrl,
+        [fieldName]: serialized,
       });
 
       showToast(
-        `${uploadKind === 'module' ? 'Modul PDF' : 'Skema PDF'} Sesi ${sessionNo} berjaya dimuat naik ke Google Drive & disimpan!`,
+        `${uploadedCount} fail ${uploadKind === 'module' ? 'bahan sesi' : 'skema jawapan'} Sesi ${sessionNo} berjaya dimuat naik ke Google Drive & disimpan!`,
         'success',
       );
       await loadOverview();
     } catch (err) {
-      showToast(err instanceof Error ? err.message : 'Gagal memuat naik fail PDF.', 'error');
+      showToast(err instanceof Error ? err.message : 'Gagal memuat naik fail bahan sesi.', 'error');
     } finally {
       setUploadingPdfKey(null);
     }
@@ -1490,22 +1570,23 @@ export function AdminDashboardPage({
                     <div>
                       <div className="mb-1 flex items-center justify-between gap-2">
                         <label className="text-[11px] font-bold text-slate-600">
-                          URL Modul PDF
+                          Bahan Sesi / Modul (Boleh Banyak Fail, Maks 3MB/fail)
                         </label>
                         <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-blue-50 px-2 py-0.5 text-[10px] font-bold text-[#2563EB] hover:bg-blue-100">
                           <UploadCloud className="h-3 w-3" />
                           {uploadingPdfKey === `${session.Session_No}-module`
                             ? 'Memuat naik...'
-                            : 'Muat Naik PDF'}
+                            : '+ Muat Naik Fail'}
                           <input
                             type="file"
-                            accept=".pdf,application/pdf"
+                            multiple
+                            accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.zip"
                             disabled={uploadingPdfKey === `${session.Session_No}-module`}
                             onChange={(e) => {
                               handleUploadSessionPdf(
                                 session.Session_No,
                                 'module',
-                                e.target.files?.[0],
+                                e.target.files,
                               );
                               e.target.value = '';
                             }}
@@ -1513,39 +1594,86 @@ export function AdminDashboardPage({
                           />
                         </label>
                       </div>
-                      <input
-                        type="url"
-                        value={draft.Worksheet_PDF_URL}
-                        onChange={(e) =>
-                          handleSessionFieldChange(
-                            session.Session_No,
-                            'Worksheet_PDF_URL',
-                            e.target.value,
-                          )
-                        }
-                        placeholder="Atau tampal pautan Drive PDF"
-                        className="glass-input w-full rounded-xl px-3 py-1.5 text-xs"
-                      />
+                      {parseSessionMaterials(draft.Worksheet_PDF_URL).length > 0 && (
+                        <div className="mb-1.5 space-y-1">
+                          {parseSessionMaterials(draft.Worksheet_PDF_URL).map((mat, idx) => (
+                            <div
+                              key={`${mat.url}-${idx}`}
+                              className="flex items-center justify-between gap-2 rounded-lg border border-blue-200/70 bg-blue-50/60 px-2.5 py-1 text-[11px]"
+                            >
+                              <a
+                                href={mat.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="truncate font-semibold text-blue-700 hover:underline"
+                              >
+                                {mat.name}
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleRemoveSessionMaterial(
+                                    session.Session_No,
+                                    'Worksheet_PDF_URL',
+                                    idx,
+                                  )
+                                }
+                                title="Padam fail"
+                                className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-red-100 hover:text-red-600"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <div className="flex gap-1.5">
+                        <input
+                          type="url"
+                          value={manualMaterialUrl[`${session.Session_No}-Worksheet_PDF_URL`] || ''}
+                          onChange={(e) =>
+                            setManualMaterialUrl((prev) => ({
+                              ...prev,
+                              [`${session.Session_No}-Worksheet_PDF_URL`]: e.target.value,
+                            }))
+                          }
+                          placeholder="Atau tampal pautan Drive/URL manual..."
+                          className="glass-input w-full rounded-xl px-3 py-1.5 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleAddManualMaterialUrl(
+                              session.Session_No,
+                              'Worksheet_PDF_URL',
+                            )
+                          }
+                          className="shrink-0 rounded-xl bg-slate-800 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-slate-700"
+                        >
+                          Tambah
+                        </button>
+                      </div>
                     </div>
                     <div>
                       <div className="mb-1 flex items-center justify-between gap-2">
                         <label className="text-[11px] font-bold text-slate-600">
-                          URL Skema Jawapan PDF
+                          Skema Jawapan / Lampiran (Boleh Banyak Fail, Maks 3MB/fail)
                         </label>
                         <label className="inline-flex cursor-pointer items-center gap-1 rounded-lg bg-amber-50 px-2 py-0.5 text-[10px] font-bold text-amber-800 hover:bg-amber-100">
                           <UploadCloud className="h-3 w-3" />
                           {uploadingPdfKey === `${session.Session_No}-answer`
                             ? 'Memuat naik...'
-                            : 'Muat Naik PDF'}
+                            : '+ Muat Naik Fail'}
                           <input
                             type="file"
-                            accept=".pdf,application/pdf"
+                            multiple
+                            accept=".pdf,.jpg,.jpeg,.png,.webp,.doc,.docx,.ppt,.pptx,.xls,.xlsx,.zip"
                             disabled={uploadingPdfKey === `${session.Session_No}-answer`}
                             onChange={(e) => {
                               handleUploadSessionPdf(
                                 session.Session_No,
                                 'answer',
-                                e.target.files?.[0],
+                                e.target.files,
                               );
                               e.target.value = '';
                             }}
@@ -1553,19 +1681,65 @@ export function AdminDashboardPage({
                           />
                         </label>
                       </div>
-                      <input
-                        type="url"
-                        value={draft.Answer_PDF_URL}
-                        onChange={(e) =>
-                          handleSessionFieldChange(
-                            session.Session_No,
-                            'Answer_PDF_URL',
-                            e.target.value,
-                          )
-                        }
-                        placeholder="Atau tampal pautan Drive PDF"
-                        className="glass-input w-full rounded-xl px-3 py-1.5 text-xs"
-                      />
+                      {parseSessionMaterials(draft.Answer_PDF_URL).length > 0 && (
+                        <div className="mb-1.5 space-y-1">
+                          {parseSessionMaterials(draft.Answer_PDF_URL).map((mat, idx) => (
+                            <div
+                              key={`${mat.url}-${idx}`}
+                              className="flex items-center justify-between gap-2 rounded-lg border border-amber-200/80 bg-amber-50/70 px-2.5 py-1 text-[11px]"
+                            >
+                              <a
+                                href={mat.url}
+                                target="_blank"
+                                rel="noreferrer"
+                                className="truncate font-semibold text-amber-900 hover:underline"
+                              >
+                                {mat.name}
+                              </a>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  handleRemoveSessionMaterial(
+                                    session.Session_No,
+                                    'Answer_PDF_URL',
+                                    idx,
+                                  )
+                                }
+                                title="Padam fail"
+                                className="shrink-0 rounded p-0.5 text-slate-400 hover:bg-red-100 hover:text-red-600"
+                              >
+                                <X className="h-3 w-3" />
+                              </button>
+                            </div>
+                          ))}
+                        </div>
+                      )}
+                      <div className="flex gap-1.5">
+                        <input
+                          type="url"
+                          value={manualMaterialUrl[`${session.Session_No}-Answer_PDF_URL`] || ''}
+                          onChange={(e) =>
+                            setManualMaterialUrl((prev) => ({
+                              ...prev,
+                              [`${session.Session_No}-Answer_PDF_URL`]: e.target.value,
+                            }))
+                          }
+                          placeholder="Atau tampal pautan skema manual..."
+                          className="glass-input w-full rounded-xl px-3 py-1.5 text-xs"
+                        />
+                        <button
+                          type="button"
+                          onClick={() =>
+                            handleAddManualMaterialUrl(
+                              session.Session_No,
+                              'Answer_PDF_URL',
+                            )
+                          }
+                          className="shrink-0 rounded-xl bg-slate-800 px-2.5 py-1.5 text-[11px] font-bold text-white hover:bg-slate-700"
+                        >
+                          Tambah
+                        </button>
+                      </div>
                     </div>
                     <div className="sm:col-span-2">
                       <label className="mb-1 block text-[11px] font-bold text-slate-600">

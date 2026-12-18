@@ -6,7 +6,7 @@ import {
 } from './_lib/googleClient.js';
 import { verifyUserFromRequest, isAdminEmail } from './_lib/auth.js';
 
-const ALLOWED_MIME_TYPES = new Set([
+const ALLOWED_RECEIPT_MIMES = new Set([
   'image/jpeg',
   'image/jpg',
   'image/png',
@@ -14,7 +14,25 @@ const ALLOWED_MIME_TYPES = new Set([
   'application/pdf',
 ]);
 
-const MAX_BYTES = 4 * 1024 * 1024; // 4 MB (selamat di bawah had payload Vercel)
+const ALLOWED_MATERIAL_MIMES = new Set([
+  'application/pdf',
+  'image/jpeg',
+  'image/jpg',
+  'image/png',
+  'image/webp',
+  'application/msword',
+  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'application/vnd.ms-powerpoint',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation',
+  'application/vnd.ms-excel',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet',
+  'application/zip',
+  'application/x-zip-compressed',
+  'text/plain',
+  'application/octet-stream',
+]);
+
+const MAX_BYTES = 3 * 1024 * 1024; // 3 MB (base64 JSON kekal di bawah had 4.5 MB Vercel)
 
 export default async function handler(req, res) {
   if (req.method !== 'POST') {
@@ -38,9 +56,13 @@ export default async function handler(req, res) {
     }
 
     const cleanMime = String(mimeType).toLowerCase().trim();
-    if (!ALLOWED_MIME_TYPES.has(cleanMime)) {
+    const isSessionMaterial = uploadKind === 'module' || uploadKind === 'answer';
+    const allowedMimes = isSessionMaterial ? ALLOWED_MATERIAL_MIMES : ALLOWED_RECEIPT_MIMES;
+    if (!allowedMimes.has(cleanMime)) {
       return res.status(400).json({
-        error: 'Format fail tidak disokong. Sila muat naik fail JPG, PNG, WEBP atau PDF sahaja.',
+        error: isSessionMaterial
+          ? 'Format bahan sesi tidak disokong. Sila muat naik fail PDF, imej (JPG/PNG), Word, PowerPoint, Excel atau ZIP.'
+          : 'Format fail tidak disokong. Sila muat naik fail JPG, PNG, WEBP atau PDF sahaja.',
       });
     }
 
@@ -51,21 +73,18 @@ export default async function handler(req, res) {
     const decodedBytes = Buffer.byteLength(strippedBase64, 'base64');
     if (decodedBytes === 0 || decodedBytes > MAX_BYTES) {
       return res.status(400).json({
-        error: 'Saiz fail mestilah kurang daripada 4MB.',
+        error: 'Saiz setiap fail mestilah kurang daripada 3MB (had muat naik pelayan).',
       });
     }
 
-    if (uploadKind === 'module' || uploadKind === 'answer') {
+    if (isSessionMaterial) {
       const user = await verifyUserFromRequest(req);
       if (!user) {
         return res.status(401).json({ error: 'Sila log masuk sebagai admin terlebih dahulu.' });
       }
       const settings = await getSettings();
       if (!isAdminEmail(user.email, settings)) {
-        return res.status(403).json({ error: 'Hanya admin dibenarkan memuat naik modul PDF.' });
-      }
-      if (cleanMime !== 'application/pdf') {
-        return res.status(400).json({ error: 'Modul dan skema mestilah dalam format PDF.' });
+        return res.status(403).json({ error: 'Hanya admin dibenarkan memuat naik bahan sesi.' });
       }
 
       const result = await uploadModuleFileToDrive({

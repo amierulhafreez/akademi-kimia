@@ -425,3 +425,73 @@ export function toWhatsAppLink(raw?: string | null, message?: string): string {
   const base = `https://wa.me/${intl}`;
   return message ? `${base}?text=${encodeURIComponent(message)}` : base;
 }
+
+export interface SessionMaterialItem {
+  name: string;
+  url: string;
+}
+
+function inferMaterialName(url: string, index: number): string {
+  try {
+    const parsed = new URL(url);
+    const segments = parsed.pathname.split('/').filter(Boolean);
+    const last = segments[segments.length - 1];
+    if (last && !last.includes('view') && last.length <= 60) {
+      return decodeURIComponent(last);
+    }
+  } catch {
+    // Ignore URL parse error and fall back to generic label.
+  }
+  return `Fail Bahan ${index + 1}`;
+}
+
+export function parseSessionMaterials(raw?: string | null): SessionMaterialItem[] {
+  const trimmed = String(raw || '').trim();
+  if (!trimmed) return [];
+
+  if (trimmed.startsWith('[')) {
+    try {
+      const parsed = JSON.parse(trimmed);
+      if (Array.isArray(parsed)) {
+        return parsed
+          .map((item, idx) => {
+            if (typeof item === 'string') {
+              const url = item.trim();
+              return url ? { name: inferMaterialName(url, idx), url } : null;
+            }
+            if (item && typeof item === 'object') {
+              const url = String((item as { url?: unknown }).url || '').trim();
+              if (!url) return null;
+              const name = String((item as { name?: unknown }).name || '').trim();
+              return { name: name || inferMaterialName(url, idx), url };
+            }
+            return null;
+          })
+          .filter((item): item is SessionMaterialItem => Boolean(item));
+      }
+    } catch {
+      // Fall through to plain URL parsing if JSON is malformed.
+    }
+  }
+
+  return trimmed
+    .split(/\r?\n/)
+    .map((line) => line.trim())
+    .filter(Boolean)
+    .map((url, idx) => ({
+      name: inferMaterialName(url, idx),
+      url,
+    }));
+}
+
+export function serializeSessionMaterials(items: SessionMaterialItem[]): string {
+  const clean = items
+    .map((item, idx) => ({
+      name: item.name.trim() || inferMaterialName(item.url.trim(), idx),
+      url: item.url.trim(),
+    }))
+    .filter((item) => Boolean(item.url));
+
+  if (clean.length === 0) return '';
+  return JSON.stringify(clean);
+}

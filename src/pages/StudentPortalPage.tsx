@@ -35,6 +35,7 @@ import { generateCertificatePdf } from '../lib/certificate';
 import {
   getSeriesById,
   isEligibleForNotaKimiaVip,
+  parseSessionMaterials,
   resolveStudentSeriesId,
 } from '../data/curriculum';
 import type { PackageId, StudentDashboardResponse } from '../types';
@@ -745,29 +746,39 @@ export function StudentPortalPage({
                         </button>
                       )}
 
-                      {session.Worksheet_PDF_URL && (
+                      {parseSessionMaterials(session.Worksheet_PDF_URL).map((mat, idx) => (
                         <a
-                          href={session.Worksheet_PDF_URL}
+                          key={`${mat.url}-${idx}`}
+                          href={mat.url}
                           target="_blank"
                           rel="noreferrer"
                           className="inline-flex items-center gap-1.5 rounded-xl bg-[#0F172A] px-3.5 py-2 text-xs font-bold text-white hover:bg-slate-800"
                         >
-                          <FileText className="h-3.5 w-3.5 text-[#F59E0B]" />
-                          Muat Turun Modul PDF
+                          <FileText className="h-3.5 w-3.5 shrink-0 text-[#F59E0B]" />
+                          <span className="max-w-[180px] truncate">
+                            {parseSessionMaterials(session.Worksheet_PDF_URL).length > 1
+                              ? mat.name
+                              : 'Muat Turun Modul / Bahan'}
+                          </span>
                         </a>
-                      )}
+                      ))}
 
-                      {session.Answer_PDF_URL && (
+                      {parseSessionMaterials(session.Answer_PDF_URL).map((mat, idx) => (
                         <a
-                          href={session.Answer_PDF_URL}
+                          key={`${mat.url}-${idx}`}
+                          href={mat.url}
                           target="_blank"
                           rel="noreferrer"
                           className="inline-flex items-center gap-1.5 rounded-xl border border-slate-300 bg-white px-3 py-2 text-xs font-bold text-slate-700 hover:bg-slate-50"
                         >
-                          <ExternalLink className="h-3.5 w-3.5" />
-                          Skema Jawapan
+                          <ExternalLink className="h-3.5 w-3.5 shrink-0" />
+                          <span className="max-w-[180px] truncate">
+                            {parseSessionMaterials(session.Answer_PDF_URL).length > 1
+                              ? `Skema: ${mat.name}`
+                              : 'Skema Jawapan'}
+                          </span>
                         </a>
-                      )}
+                      ))}
 
                       {session.hasRecording && (
                         <button
