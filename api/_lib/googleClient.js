@@ -669,20 +669,97 @@ async function uploadToDriveFolder({ cleanName, mimeType, base64Data, folderId }
   };
 }
 
-export async function uploadReceiptToDrive({ fileName, mimeType, base64Data, studentGmail }) {
+async function ensureDriveSubfolder(drive, folderName, parentId) {
+  const safeName = String(folderName || 'Lain-lain').trim().replace(/'/g, "\\'");
+  const q = `name = '${safeName}' and mimeType = 'application/vnd.google-apps.folder' and '${parentId}' in parents and trashed = false`;
+  const existing = await drive.files.list({
+    q,
+    fields: 'files(id, name)',
+    pageSize: 1,
+    supportsAllDrives: true,
+    includeItemsFromAllDrives: true,
+  });
+  if (existing.data.files && existing.data.files.length > 0) {
+    return existing.data.files[0].id;
+  }
+  const created = await drive.files.create({
+    requestBody: {
+      name: String(folderName || 'Lain-lain').trim(),
+      mimeType: 'application/vnd.google-apps.folder',
+      parents: [parentId],
+    },
+    fields: 'id, name',
+    supportsAllDrives: true,
+  });
+  return created.data.id;
+}
+
+async function resolveSeriesFolderNameForSession(sessionNo) {
+  const num = Number(sessionNo);
+  try {
+    const settings = await getSettings();
+    if (settings?.Series_Catalog_JSON) {
+      const parsed = JSON.parse(settings.Series_Catalog_JSON);
+      if (Array.isArray(parsed)) {
+        const matched = parsed.find(
+          (s) => Array.isArray(s?.sessionNos) && s.sessionNos.includes(num),
+        );
+        if (matched?.code) {
+          const code = String(matched.code).trim();
+          return code.replace(/^SIRI\s+/i, 'Siri ');
+        }
+      }
+    }
+  } catch {
+    // Fallback below
+  }
+  if (num >= 1 && num <= 6) return 'Siri 01';
+  if (num >= 7 && num <= 12) return 'Siri 02';
+  return 'Arkib & Ujian Sistem';
+}
+
+export async function uploadReceiptToDrive({
+  fileName,
+  mimeType,
+  base64Data,
+  studentGmail,
+  seriesFolder = 'Siri 01',
+}) {
   const safeStudent = (studentGmail || 'pelajar').replace(/[^a-zA-Z0-9._@-]/g, '_');
   const cleanName = `Resit_${safeStudent}_${Date.now()}_${fileName}`;
+  let targetFolderId = process.env.GOOGLE_DRIVE_FOLDER_ID;
+  if (isGoogleDriveConfigured() && targetFolderId) {
+    try {
+      const drive = getDriveApi();
+      targetFolderId = await ensureDriveSubfolder(drive, seriesFolder, targetFolderId);
+    } catch {
+      // Fallback to root receipt folder if subfolder lookup fails
+    }
+  }
   const result = await uploadToDriveFolder({
     cleanName,
     mimeType,
     base64Data,
-    folderId: process.env.GOOGLE_DRIVE_FOLDER_ID,
+    folderId: targetFolderId,
   });
   return {
     isMock: result.isMock,
     fileId: result.fileId,
     receiptUrl: result.fileUrl,
   };
+}
+
+async function resolveModuleTargetFolderId(sessionNo) {
+  const baseFolderId =
+    process.env.GOOGLE_DRIVE_MODULES_FOLDER_ID || process.env.GOOGLE_DRIVE_FOLDER_ID;
+  if (!isGoogleDriveConfigured() || !baseFolderId) {
+    return baseFolderId;
+  }
+  const drive = getDriveApi();
+  const seriesFolderName = await resolveSeriesFolderNameForSession(sessionNo);
+  const seriesFolderId = await ensureDriveSubfolder(drive, seriesFolderName, baseFolderId);
+  const sesiFolderName = `Sesi ${String(Number(sessionNo) || 1).padStart(2, '0')}`;
+  return ensureDriveSubfolder(drive, sesiFolderName, seriesFolderId);
 }
 
 export async function uploadModuleFileToDrive({
@@ -695,8 +772,7 @@ export async function uploadModuleFileToDrive({
   const prefix = uploadKind === 'answer' ? 'Skema' : 'Modul';
   const cleanFile = String(fileName || 'dokumen.pdf').replace(/[^a-zA-Z0-9._-]/g, '_');
   const cleanName = `${prefix}_Sesi${sessionNo || 'X'}_${Date.now()}_${cleanFile}`;
-  const targetFolderId =
-    process.env.GOOGLE_DRIVE_MODULES_FOLDER_ID || process.env.GOOGLE_DRIVE_FOLDER_ID;
+  const targetFolderId = await resolveModuleTargetFolderId(sessionNo);
   return uploadToDriveFolder({
     cleanName,
     mimeType,
@@ -715,8 +791,7 @@ export async function initModuleResumableUpload({
   const prefix = uploadKind === 'answer' ? 'Skema' : 'Modul';
   const cleanFile = String(fileName || 'dokumen.pdf').replace(/[^a-zA-Z0-9._-]/g, '_');
   const cleanName = `${prefix}_Sesi${sessionNo || 'X'}_${Date.now()}_${cleanFile}`;
-  const targetFolderId =
-    process.env.GOOGLE_DRIVE_MODULES_FOLDER_ID || process.env.GOOGLE_DRIVE_FOLDER_ID;
+  const targetFolderId = await resolveModuleTargetFolderId(sessionNo);
 
   if (!isGoogleDriveConfigured() || !targetFolderId) {
     const fakeId = `mock-drive-${Date.now()}`;
