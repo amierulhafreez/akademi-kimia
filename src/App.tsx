@@ -6,6 +6,7 @@ import { Navbar } from './components/Navbar';
 import { LoginModal } from './components/LoginModal';
 import { EnrollmentModal } from './components/EnrollmentModal';
 import { FeedbackModal } from './components/FeedbackModal';
+import { GuideModal } from './components/GuideModal';
 import { LandingPage } from './pages/LandingPage';
 import { StudentPortalPage } from './pages/StudentPortalPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
@@ -30,6 +31,7 @@ function AppShell() {
   const [loginOpen, setLoginOpen] = useState(false);
   const [enrollOpen, setEnrollOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
+  const [guideOpen, setGuideOpen] = useState(false);
   const [enrollPackageId, setEnrollPackageId] = useState<PackageId>('full');
   const [enrollSessionNo, setEnrollSessionNo] = useState<number | null>(null);
   const [enrollSeriesId, setEnrollSeriesId] = useState<string>('siri-persediaan-f4-f5');
@@ -97,6 +99,7 @@ function AppShell() {
         isMockMode={isMockMode}
         onOpenLogin={() => setLoginOpen(true)}
         onOpenEnroll={() => handleOpenEnroll('full')}
+        onOpenGuide={() => setGuideOpen(true)}
       />
 
       <Routes>
@@ -208,6 +211,11 @@ function AppShell() {
 
       <LoginModal open={loginOpen} onClose={() => setLoginOpen(false)} />
       <FeedbackModal open={feedbackOpen} onClose={() => setFeedbackOpen(false)} />
+      <GuideModal
+        open={guideOpen}
+        onClose={() => setGuideOpen(false)}
+        onOpenEnroll={() => handleOpenEnroll('full')}
+      />
 
       <EnrollmentModal
         open={enrollOpen}

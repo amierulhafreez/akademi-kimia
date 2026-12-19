@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { Link, useLocation } from 'react-router-dom';
 import {
 
+  BookOpen,
   ChevronDown,
   ExternalLink,
   GraduationCap,
@@ -22,6 +23,7 @@ interface NavbarProps {
   isMockMode?: boolean;
   onOpenLogin: () => void;
   onOpenEnroll: () => void;
+  onOpenGuide: () => void;
 }
 
 export function Navbar({
@@ -29,6 +31,7 @@ export function Navbar({
   isMockMode,
   onOpenLogin,
   onOpenEnroll,
+  onOpenGuide,
 }: NavbarProps) {
   const { user, isAdminEmailHint, logout } = useAuth();
   const location = useLocation();
@@ -102,6 +105,14 @@ export function Navbar({
               <GraduationCap className="h-3.5 w-3.5 shrink-0" />
               Portal Pelajar
             </Link>
+            <button
+              type="button"
+              onClick={onOpenGuide}
+              className="inline-flex h-9 items-center gap-1.5 whitespace-nowrap rounded-xl px-2.5 text-xs font-semibold text-slate-700 transition hover:bg-slate-100/80 xl:px-3"
+            >
+              <BookOpen className="h-3.5 w-3.5 shrink-0 text-[#2563EB]" />
+              Panduan
+            </button>
             {isAdminEmailHint && (
               <Link
                 to="/admin"
@@ -232,6 +243,16 @@ export function Navbar({
             >
               Portal Pelajar
             </Link>
+            <button
+              type="button"
+              onClick={() => {
+                setMobileOpen(false);
+                onOpenGuide();
+              }}
+              className="block w-full rounded-xl px-3.5 py-2.5 text-left text-sm font-semibold text-[#0F172A] hover:bg-slate-100"
+            >
+              Panduan Penggunaan
+            </button>
             {isAdminEmailHint && (
               <Link
                 to="/admin"
