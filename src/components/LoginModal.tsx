@@ -35,10 +35,19 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
 
   const googleClientId = (import.meta.env.VITE_GOOGLE_CLIENT_ID as string | undefined) || '';
   const [gsiReady, setGsiReady] = useState(false);
+  const [forceShowGoogleInApp, setForceShowGoogleInApp] = useState(false);
   const inApp = useMemo(() => detectInAppBrowser(), []);
 
   useEffect(() => {
-    if (!open || !isGoogleOAuthEnabled) return;
+    if (open) {
+      setForceShowGoogleInApp(false);
+    }
+  }, [open]);
+
+  const showInAppGate = inApp.isInApp && !forceShowGoogleInApp;
+
+  useEffect(() => {
+    if (!open || !isGoogleOAuthEnabled || showInAppGate) return;
 
     let cancelled = false;
     let attempts = 0;
@@ -94,6 +103,7 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
   }, [
     open,
     isGoogleOAuthEnabled,
+    showInAppGate,
     googleClientId,
     loginWithGoogleCredential,
     onClose,
@@ -138,46 +148,73 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
           </p>
         </div>
 
-        {inApp.isInApp && (
-          <div className="mb-4 rounded-2xl border border-amber-300 bg-amber-50/90 p-3.5 text-xs text-amber-950">
-            <div className="flex items-start gap-2">
-              <Smartphone className="mt-0.5 h-4 w-4 shrink-0 text-[#F59E0B]" />
+        {showInAppGate ? (
+          <div className="rounded-2xl border border-amber-300 bg-amber-50/95 p-5 text-amber-950 shadow-sm">
+            <div className="flex items-start gap-3">
+              <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-2xl bg-amber-500 text-white shadow-sm">
+                <Smartphone className="h-5 w-5" />
+              </span>
               <div>
-                <p className="font-extrabold">
-                  Anda menggunakan pelayar dalam {inApp.appName}
+                <h3 className="text-base font-extrabold text-[#0F172A]">
+                  Buka di Pelayar Utama untuk Log Masuk
+                </h3>
+                <p className="mt-1 text-xs leading-relaxed text-amber-900">
+                  Anda sedang menggunakan pelayar dalaman <strong>{inApp.appName}</strong>.
+                  Google menyekat log masuk Gmail di dalam aplikasi ini demi keselamatan akaun
+                  anda.
                 </p>
-                <p className="mt-1 leading-relaxed text-amber-900">
-                  Demi keselamatan, Google hanya membenarkan log masuk Gmail melalui{' '}
-                  <strong>Google Chrome</strong> atau <strong>Safari</strong>.
-                </p>
-                <div className="mt-2.5 flex flex-wrap gap-2">
-                  {inApp.chromeIntentUrl && (
-                    <a
-                      href={inApp.chromeIntentUrl}
-                      className="inline-flex items-center gap-1 rounded-xl bg-[#0F172A] px-3 py-1.5 text-[11px] font-bold text-white"
-                    >
-                      <ExternalLink className="h-3 w-3" />
-                      Buka di Chrome
-                    </a>
-                  )}
-                  <button
-                    type="button"
-                    onClick={async () => {
-                      await navigator.clipboard.writeText(window.location.href);
-                      showToast('Pautan disalin! Tampal di Chrome atau Safari.', 'success');
-                    }}
-                    className="inline-flex items-center gap-1 rounded-xl border border-amber-300 bg-white px-3 py-1.5 text-[11px] font-bold text-amber-950"
-                  >
-                    <Copy className="h-3 w-3" />
-                    Salin Pautan
-                  </button>
-                </div>
               </div>
             </div>
-          </div>
-        )}
 
-        {isGoogleOAuthEnabled ? (
+            <div className="mt-4 space-y-2.5">
+              {inApp.chromeIntentUrl && (
+                <a
+                  href={inApp.chromeIntentUrl}
+                  className="flex w-full items-center justify-center gap-2 rounded-xl bg-[#2563EB] px-4 py-3 text-sm font-extrabold text-white shadow-md shadow-blue-600/20 hover:bg-blue-700"
+                >
+                  <ExternalLink className="h-4 w-4" />
+                  Buka Terus di Google Chrome
+                </a>
+              )}
+              <button
+                type="button"
+                onClick={async () => {
+                  try {
+                    await navigator.clipboard.writeText(window.location.href);
+                    showToast('Pautan portal disalin! Buka Chrome atau Safari dan tampal.', 'success');
+                  } catch {
+                    showToast('Sila salin pautan dari bar alamat dan buka di Chrome/Safari.', 'info');
+                  }
+                }}
+                className={`flex w-full items-center justify-center gap-2 rounded-xl px-4 py-2.5 text-xs font-extrabold transition ${
+                  inApp.chromeIntentUrl
+                    ? 'border border-amber-300 bg-white text-amber-950 hover:bg-amber-100/50'
+                    : 'bg-[#0F172A] text-white shadow-md hover:bg-slate-800'
+                }`}
+              >
+                <Copy className="h-4 w-4" />
+                Salin Pautan &amp; Buka di {inApp.isIOS ? 'Safari / Chrome' : 'Chrome'}
+              </button>
+            </div>
+
+            <div className="mt-3.5 rounded-xl bg-white/80 p-3 text-[11px] leading-relaxed text-slate-700">
+              <p className="font-bold text-[#0F172A]">Cara Pantas:</p>
+              <p className="mt-0.5">
+                Tekan ikon menu <strong>⋮</strong> / <strong>•••</strong> atau ikon kompas di
+                penjuru skrin {inApp.appName}, kemudian pilih{' '}
+                <strong>Open in Browser / Open in Safari / Open in Chrome</strong>.
+              </p>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setForceShowGoogleInApp(true)}
+              className="mt-3 block w-full text-center text-[11px] font-semibold text-slate-500 underline hover:text-slate-800"
+            >
+              Saya ingin cuba teruskan di pelayar ini juga →
+            </button>
+          </div>
+        ) : isGoogleOAuthEnabled ? (
           <div className="rounded-2xl border border-slate-200 bg-white/90 p-5 text-center">
             <div ref={googleBtnRef} className="flex min-h-[44px] items-center justify-center" />
             {!gsiReady && (

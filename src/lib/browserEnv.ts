@@ -24,6 +24,7 @@ export function detectInAppBrowser(): InAppBrowserInfo {
   let appName = '';
   if (/WhatsApp/i.test(ua)) appName = 'WhatsApp';
   else if (/Telegram/i.test(ua)) appName = 'Telegram';
+  else if (/Barcelona|Threads/i.test(ua)) appName = 'Threads';
   else if (/Instagram/i.test(ua)) appName = 'Instagram';
   else if (/FBAN|FBAV|FB_IAB/i.test(ua)) appName = 'Facebook';
   else if (/BytedanceWebview|musical_ly|TikTok/i.test(ua)) appName = 'TikTok';
