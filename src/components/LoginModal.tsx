@@ -12,6 +12,7 @@ declare global {
         id?: {
           initialize: (cfg: {
             client_id: string;
+            itp_support?: boolean;
             callback: (res: { credential: string }) => void;
           }) => void;
           renderButton: (el: HTMLElement, options: Record<string, unknown>) => void;
@@ -48,6 +49,7 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
 
       window.google.accounts.id.initialize({
         client_id: googleClientId,
+        itp_support: true,
         callback: async (response) => {
           try {
             await loginWithGoogleCredential(response.credential);
@@ -183,6 +185,10 @@ export function LoginModal({ open, onClose, onSuccess }: LoginModalProps) {
                 Memuatkan butang Log Masuk Google...
               </p>
             )}
+            <p className="mt-3 text-[11px] leading-relaxed text-slate-500">
+              Tip: Jika tetingkap log masuk Google keluar skrin kosong/putih, sila buka laman ini
+              di <strong>Google Chrome</strong> atau <strong>Safari</strong> (bukan dalam WhatsApp/Telegram) dan pastikan <em>Pop-ups</em> dibenarkan.
+            </p>
           </div>
         ) : (
           <div className="rounded-2xl border border-red-200 bg-red-50/80 p-4 text-xs text-red-900">

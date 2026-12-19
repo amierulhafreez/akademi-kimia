@@ -29,6 +29,14 @@ export function detectInAppBrowser(): InAppBrowserInfo {
   else if (/BytedanceWebview|musical_ly|TikTok/i.test(ua)) appName = 'TikTok';
   else if (/\bLine\//i.test(ua)) appName = 'LINE';
   else if (/; wv\)/i.test(ua)) appName = 'Pelayar Dalam Aplikasi';
+  else if (
+    isIOS &&
+    /AppleWebKit/i.test(ua) &&
+    !/Safari\//i.test(ua) &&
+    !/CriOS|FxiOS|EdgiOS/i.test(ua)
+  ) {
+    appName = 'Pelayar Dalam Aplikasi';
+  }
 
   const isInApp = Boolean(appName);
   const chromeIntentUrl =

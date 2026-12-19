@@ -87,10 +87,14 @@ export function AuthProvider({ children }: { children: ReactNode }) {
   });
 
   useEffect(() => {
-    if (auth) {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(auth));
-    } else {
-      localStorage.removeItem(STORAGE_KEY);
+    try {
+      if (auth) {
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(auth));
+      } else {
+        localStorage.removeItem(STORAGE_KEY);
+      }
+    } catch {
+      // Ignore storage quota/security errors in restricted WebViews
     }
   }, [auth]);
 
