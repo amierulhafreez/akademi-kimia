@@ -389,10 +389,14 @@ export function isEligibleForNotaKimiaVip(
     Series_ID?: string;
     Selected_Package?: string;
     Unlocked_Sessions?: string;
+    NotaKimia_VIP?: string;
   } | null,
   catalog: SeriesDefinition[] = SERIES_CATALOG,
 ): boolean {
   if (!student || student.Payment_Status !== 'Active') return false;
+  const manual = String(student.NotaKimia_VIP || '').trim().toUpperCase();
+  if (manual === 'TRUE') return true;
+  if (manual === 'FALSE') return false;
   const seriesId = resolveStudentSeriesId(student, catalog);
   if (seriesId !== 'siri-persediaan-f4-f5') return false;
   const siri1 = getSeriesById('siri-persediaan-f4-f5', catalog);

@@ -118,7 +118,10 @@ export default async function handler(req, res) {
         return res.status(200).json({
           isVip: true,
           studentId: eligible.Student_ID,
-          note: 'VIP Percuma — Pakej Penuh Siri 01 Akademi Kimia',
+          note:
+            String(eligible.NotaKimia_VIP || '').trim().toUpperCase() === 'TRUE'
+              ? 'VIP Percuma — Akses Khas Admin Akademi Kimia'
+              : 'VIP Percuma — Pakej Penuh Siri 01 Akademi Kimia',
         });
       }
 
@@ -696,6 +699,7 @@ export default async function handler(req, res) {
           Parent_Name,
           Parent_WhatsApp,
           Selected_Package,
+          NotaKimia_VIP,
         } = body;
         if (!studentId) {
           return res.status(400).json({ error: 'studentId diperlukan.' });
@@ -726,6 +730,10 @@ export default async function handler(req, res) {
         }
         if (Selected_Package !== undefined && String(Selected_Package).trim()) {
           patch.Selected_Package = String(Selected_Package).trim();
+        }
+        if (NotaKimia_VIP !== undefined) {
+          const normVip = String(NotaKimia_VIP).trim().toUpperCase();
+          patch.NotaKimia_VIP = ['TRUE', 'FALSE'].includes(normVip) ? normVip : '';
         }
         if (Payment_Status && ['Pending', 'Active', 'Rejected'].includes(Payment_Status)) {
           patch.Payment_Status = Payment_Status;

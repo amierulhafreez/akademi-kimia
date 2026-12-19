@@ -42,6 +42,7 @@ export interface StudentRecord {
   Registered_At: string;
   Series_ID?: string;
   Parent_Name?: string;
+  NotaKimia_VIP?: string;
 }
 
 export interface PublicSession {

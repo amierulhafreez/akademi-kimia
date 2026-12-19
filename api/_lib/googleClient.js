@@ -21,6 +21,7 @@ export const SHEET_HEADERS = {
     'Registered_At',
     'Series_ID',
     'Parent_Name',
+    'NotaKimia_VIP',
   ],
   Sessions: [
     'Session_No',

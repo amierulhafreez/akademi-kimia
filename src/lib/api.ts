@@ -297,6 +297,7 @@ export async function adminUpdateStudent(
     Parent_Name?: string;
     Parent_WhatsApp?: string;
     Selected_Package?: string;
+    NotaKimia_VIP?: string;
   },
 ): Promise<{ student: StudentRecord }> {
   const res = await fetch('/api/sheets?action=admin-update-student', {

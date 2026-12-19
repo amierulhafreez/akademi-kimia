@@ -104,6 +104,7 @@ export function AdminDashboardPage({
     Parent_Name: '',
     Parent_WhatsApp: '',
     Selected_Package: '',
+    NotaKimia_VIP: '',
   });
 
   // Session inline drafts
@@ -280,7 +281,36 @@ export function AdminDashboardPage({
       Parent_Name: student.Parent_Name || '',
       Parent_WhatsApp: student.Parent_WhatsApp || '',
       Selected_Package: student.Selected_Package || '',
+      NotaKimia_VIP: student.NotaKimia_VIP || '',
     });
+  };
+
+  const handleToggleStudentVip = async (student: StudentRecord) => {
+    if (!token) return;
+    if (student.Payment_Status !== 'Active') {
+      showToast('Sila aktifkan pembayaran pelajar terlebih dahulu sebelum memberi akses VIP.', 'error');
+      return;
+    }
+    const currentlyVip = isEligibleForNotaKimiaVip(student, catalog);
+    const nextValue = currentlyVip ? 'FALSE' : 'TRUE';
+    setSavingStudentId(student.Student_ID);
+    try {
+      await adminUpdateStudent(token, {
+        studentId: student.Student_ID,
+        NotaKimia_VIP: nextValue,
+      });
+      showToast(
+        nextValue === 'TRUE'
+          ? `⭐ VIP Akses Nota Kimia diaktifkan untuk ${student.Full_Name}.`
+          : `VIP Akses Nota Kimia dinyahaktifkan untuk ${student.Full_Name}.`,
+        'success',
+      );
+      await loadOverview();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Gagal mengemas kini status VIP.', 'error');
+    } finally {
+      setSavingStudentId(null);
+    }
   };
 
   const handleSaveEditedProfile = async (e: React.FormEvent) => {
@@ -1193,11 +1223,28 @@ export function AdminDashboardPage({
                         <span className="inline-block rounded-md bg-[#0F172A] px-2 py-0.5 font-mono text-[10px] font-extrabold text-[#F59E0B]">
                           {studentSeries.code}
                         </span>
-                        {isEligibleForNotaKimiaVip(student, catalog) && (
-                          <span className="inline-block rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold text-amber-900">
+                        {isEligibleForNotaKimiaVip(student, catalog) ? (
+                          <button
+                            type="button"
+                            disabled={savingStudentId === student.Student_ID}
+                            onClick={() => handleToggleStudentVip(student)}
+                            title="Klik untuk nyahaktif VIP Nota Kimia"
+                            className="inline-flex items-center gap-1 rounded-md border border-amber-300 bg-amber-50 px-2 py-0.5 text-[10px] font-extrabold text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+                          >
                             ⭐ VIP Nota Kimia
-                          </span>
-                        )}
+                            <X className="h-2.5 w-2.5 opacity-60" />
+                          </button>
+                        ) : student.Payment_Status === 'Active' ? (
+                          <button
+                            type="button"
+                            disabled={savingStudentId === student.Student_ID}
+                            onClick={() => handleToggleStudentVip(student)}
+                            title="Beri akses VIP percuma Nota Kimia kepada pelajar ini"
+                            className="inline-flex items-center gap-1 rounded-md border border-dashed border-amber-300 bg-white px-2 py-0.5 text-[10px] font-bold text-amber-800 hover:bg-amber-50 disabled:opacity-50"
+                          >
+                            + Beri VIP Nota
+                          </button>
+                        ) : null}
                       </div>
                       <p className="font-semibold text-[#0F172A]">
                         {student.Selected_Package}
@@ -2568,6 +2615,23 @@ export function AdminDashboardPage({
                   }
                   className="glass-input w-full rounded-xl px-3 py-2 text-sm"
                 />
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  Akses VIP Nota Kimia (notakimia.cikguhafreez.my)
+                </label>
+                <select
+                  value={profileForm.NotaKimia_VIP}
+                  onChange={(e) =>
+                    setProfileForm((p) => ({ ...p, NotaKimia_VIP: e.target.value }))
+                  }
+                  className="glass-input w-full rounded-xl px-3 py-2 text-sm font-semibold"
+                >
+                  <option value="">Auto (Pakej Penuh Siri 01 sahaja)</option>
+                  <option value="TRUE">⭐ Aktifkan VIP Khas (Mana-mana Siri/Sesi)</option>
+                  <option value="FALSE">Nyahaktif VIP</option>
+                </select>
               </div>
             </div>
 
