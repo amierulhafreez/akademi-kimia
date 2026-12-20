@@ -34,6 +34,16 @@ import {
   isAdminEmail,
 } from './_lib/auth.js';
 import { sendRegistrationTelegramNotification } from './_lib/telegram.js';
+import { checkRateLimit } from './_lib/rateLimit.js';
+
+const ALLOWED_ORIGINS = new Set([
+  'https://akademikimia.cikguhafreez.my',
+  'https://notakimia.cikguhafreez.my',
+  'http://localhost:5173',
+  'http://localhost:5174',
+  'http://localhost:5175',
+  'http://localhost:3000',
+]);
 
 function sanitizePublicSession(session, occupancy = {}) {
   const sessionNo = Number(session.Session_No);
@@ -85,11 +95,26 @@ function generateSequentialId(prefix, existingIds) {
 }
 
 export default async function handler(req, res) {
-  res.setHeader('Access-Control-Allow-Origin', '*');
+  res.setHeader('X-Content-Type-Options', 'nosniff');
+  const origin = String(req.headers?.origin || '');
+  if (ALLOWED_ORIGINS.has(origin)) {
+    res.setHeader('Access-Control-Allow-Origin', origin);
+    res.setHeader('Vary', 'Origin');
+  }
   res.setHeader('Access-Control-Allow-Methods', 'GET, POST, OPTIONS');
   res.setHeader('Access-Control-Allow-Headers', 'Content-Type, Authorization');
   if (req.method === 'OPTIONS') {
     return res.status(200).end();
+  }
+
+  const rlKey = req.method === 'POST' ? 'sheets-post' : 'sheets-get';
+  const rlMax = req.method === 'POST' ? 30 : 90;
+  const rl = checkRateLimit(req, rlKey, rlMax, 60 * 1000);
+  if (!rl.allowed) {
+    res.setHeader('Retry-After', String(rl.retryAfterSec));
+    return res.status(429).json({
+      error: 'Terlalu banyak permintaan. Sila cuba lagi sebentar lagi.',
+    });
   }
 
   const isMockMode = !isGoogleSheetsConfigured();

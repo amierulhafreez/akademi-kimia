@@ -7,6 +7,7 @@ import {
   getSettings,
 } from './_lib/googleClient.js';
 import { verifyUserFromRequest, isAdminEmail } from './_lib/auth.js';
+import { checkRateLimit } from './_lib/rateLimit.js';
 
 const ALLOWED_RECEIPT_MIMES = new Set([
   'image/jpeg',
@@ -41,8 +42,17 @@ const MAX_BYTES = 3 * 1024 * 1024; // 3 MB per single request (base64 JSON kekal
 const MAX_MATERIAL_BYTES = 50 * 1024 * 1024; // 50 MB melalui muat naik berperingkat (resumable chunks)
 
 export default async function handler(req, res) {
+  res.setHeader('X-Content-Type-Options', 'nosniff');
   if (req.method !== 'POST') {
     return res.status(405).json({ error: 'Kaedah HTTP tidak dibenarkan. Gunakan POST.' });
+  }
+
+  const rl = checkRateLimit(req, 'upload-receipt', 20, 10 * 60 * 1000);
+  if (!rl.allowed) {
+    res.setHeader('Retry-After', String(rl.retryAfterSec));
+    return res.status(429).json({
+      error: 'Terlalu banyak percubaan muat naik. Sila tunggu beberapa minit dan cuba lagi.',
+    });
   }
 
   try {
@@ -190,7 +200,10 @@ export default async function handler(req, res) {
         ? Number(err.statusCode) || 500
         : 500;
     return res.status(statusCode).json({
-      error: err instanceof Error ? err.message : 'Gagal memuat naik fail ke Google Drive.',
+      error:
+        statusCode < 500 && err instanceof Error
+          ? err.message
+          : 'Gagal memuat naik fail ke Google Drive. Sila cuba lagi.',
     });
   }
 }
