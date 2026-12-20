@@ -171,23 +171,47 @@ export default async function handler(req, res) {
           }));
 
         const requestedSeriesId = String(req.query.seriesId || '').trim();
-        const student =
+        const pickedStudent =
           (requestedSeriesId
-            ? enrollments.find((s) => s.Series_ID === requestedSeriesId)
+            ? enrollments.find(
+                (s) => s.Series_ID === requestedSeriesId && s.Payment_Status === 'Active',
+              ) || enrollments.find((s) => s.Series_ID === requestedSeriesId)
             : null) ||
           enrollments.find((s) => s.Payment_Status === 'Active') ||
           enrollments[0] ||
           null;
 
-        const activeSeriesId = student ? student.Series_ID : '';
+        const activeSeriesId = pickedStudent ? pickedStudent.Series_ID : '';
+        const activeSeriesEnrollments = activeSeriesId
+          ? enrollments.filter(
+              (s) => s.Series_ID === activeSeriesId && s.Payment_Status === 'Active',
+            )
+          : [];
 
         const unlockedSet = new Set(
-          student && student.Payment_Status === 'Active'
-            ? parseUnlockedSessions(student.Unlocked_Sessions).filter((n) =>
-                isSessionInSeries(activeSeriesId, n, seriesCatalog),
-              )
-            : [],
+          activeSeriesEnrollments.flatMap((enr) =>
+            parseUnlockedSessions(enr.Unlocked_Sessions).filter((n) =>
+              isSessionInSeries(activeSeriesId, n, seriesCatalog),
+            ),
+          ),
         );
+
+        const mergedVip = activeSeriesEnrollments.some(
+          (enr) => String(enr.NotaKimia_VIP || '').trim().toUpperCase() === 'TRUE',
+        )
+          ? 'TRUE'
+          : pickedStudent?.NotaKimia_VIP || '';
+
+        const student = pickedStudent
+          ? {
+              ...pickedStudent,
+              Unlocked_Sessions:
+                pickedStudent.Payment_Status === 'Active'
+                  ? formatUnlockedSessions(Array.from(unlockedSet))
+                  : pickedStudent.Unlocked_Sessions,
+              NotaKimia_VIP: mergedVip,
+            }
+          : null;
 
         const visibleSessions = student
           ? sessions.filter((s) =>
@@ -413,24 +437,39 @@ export default async function handler(req, res) {
             .json({ error: 'Sila muat naik resit pembayaran DuitNow terlebih dahulu.' });
         }
 
-        const duplicate = existingStudents.find(
+        const existingInSeries = existingStudents.filter(
           (s) =>
             String(s.Student_Gmail || '').trim().toLowerCase() === email &&
-            resolveStudentSeriesId(s, seriesCatalog) === targetSeriesId,
+            resolveStudentSeriesId(s, seriesCatalog) === targetSeriesId &&
+            s.Payment_Status !== 'Rejected',
         );
 
-        if (duplicate && duplicate.Payment_Status !== 'Rejected') {
+        const alreadyOwnedSessions = new Set(
+          existingInSeries.flatMap((s) => parseUnlockedSessions(s.Unlocked_Sessions)),
+        );
+
+        const newSessions = seriesScopedSessions.filter(
+          (n) => !alreadyOwnedSessions.has(n),
+        );
+
+        if (existingInSeries.length > 0 && newSessions.length === 0) {
+          const hasPendingOnly = existingInSeries.every(
+            (s) => s.Payment_Status === 'Pending',
+          );
           return res.status(409).json({
-            error:
-              duplicate.Payment_Status === 'Active'
-                ? `Emel Gmail ini telah berdaftar dan aktif untuk ${targetSeries.code}. Sila terus log masuk ke Portal Pelajar.`
-                : `Pendaftaran untuk ${targetSeries.code} dengan Emel Gmail ini sedang dalam semakan Cikgu Hafreez.`,
+            error: hasPendingOnly
+              ? `Pendaftaran untuk sesi yang dipilih dalam ${targetSeries.code} sedang dalam semakan Cikgu Hafreez.`
+              : `Semua sesi yang dipilih (${seriesScopedSessions.join(', ')}) telah pun aktif di bawah Emel Gmail ini. Sila pilih sesi lain yang belum disertai.`,
           });
         }
 
+        const effectiveSessions =
+          existingInSeries.length > 0 ? newSessions : seriesScopedSessions;
+        const effectiveFormattedSessions = formatUnlockedSessions(effectiveSessions);
+
         // Enforce 90-seat capacity per session (Active + Pending reserve slots)
         const occupancy = computeSessionOccupancy(existingStudents);
-        const fullSessions = seriesScopedSessions.filter(
+        const fullSessions = effectiveSessions.filter(
           (no) => (occupancy[no] || 0) >= MAX_SESSION_SEATS,
         );
         if (fullSessions.length > 0) {
@@ -441,7 +480,7 @@ export default async function handler(req, res) {
 
         const totalFeeRM = calculatePackagePrice(
           Selected_Package.trim(),
-          formattedSessions,
+          effectiveFormattedSessions,
           getSeriesSessionCount(targetSeriesId, seriesCatalog),
         );
 
@@ -459,7 +498,7 @@ export default async function handler(req, res) {
               seriesTitle: targetSeries.title,
               selectedPackage: studentRecord.Selected_Package,
               unlockedSessions: studentRecord.Unlocked_Sessions,
-              sessionCount: seriesScopedSessions.length,
+              sessionCount: effectiveSessions.length,
               totalFeeRM,
               receiptUrl: studentRecord.Receipt_Drive_URL,
               isResubmission,
@@ -469,15 +508,22 @@ export default async function handler(req, res) {
           }
         };
 
-        if (duplicate && duplicate.Payment_Status === 'Rejected') {
-          const updated = await updateStudentById(duplicate.Student_ID, {
+        const rejectedDuplicate = existingStudents.find(
+          (s) =>
+            String(s.Student_Gmail || '').trim().toLowerCase() === email &&
+            resolveStudentSeriesId(s, seriesCatalog) === targetSeriesId &&
+            s.Payment_Status === 'Rejected',
+        );
+
+        if (rejectedDuplicate && existingInSeries.length === 0) {
+          const updated = await updateStudentById(rejectedDuplicate.Student_ID, {
             Full_Name: Full_Name.trim().toUpperCase(),
             Form_Level: normalizedForm,
             School_Name: School_Name.trim().toUpperCase(),
             Parent_Name: Parent_Name?.trim() || '',
             Parent_WhatsApp: Parent_WhatsApp.trim(),
             Selected_Package: Selected_Package.trim(),
-            Unlocked_Sessions: formattedSessions,
+            Unlocked_Sessions: effectiveFormattedSessions,
             Payment_Status: 'Pending',
             Receipt_Drive_URL: Receipt_Drive_URL.trim(),
             Registered_At: new Date().toISOString(),
@@ -503,7 +549,7 @@ export default async function handler(req, res) {
           Parent_Name: Parent_Name?.trim() || '',
           Parent_WhatsApp: Parent_WhatsApp.trim(),
           Selected_Package: Selected_Package.trim(),
-          Unlocked_Sessions: formattedSessions,
+          Unlocked_Sessions: effectiveFormattedSessions,
           Payment_Status: 'Pending',
           Receipt_Drive_URL: Receipt_Drive_URL.trim(),
           Registered_At: new Date().toISOString(),
@@ -543,9 +589,21 @@ export default async function handler(req, res) {
           (s) => String(s.Student_Gmail || '').trim().toLowerCase() === user.email,
         );
         const student =
+          matchingEnrollments.find(
+            (s) =>
+              s.Payment_Status === 'Active' &&
+              isSessionInSeries(resolveStudentSeriesId(s, seriesCatalog), sessionNo, seriesCatalog) &&
+              parseUnlockedSessions(s.Unlocked_Sessions).includes(sessionNo),
+          ) ||
+          matchingEnrollments.find(
+            (s) =>
+              s.Payment_Status === 'Active' &&
+              isSessionInSeries(resolveStudentSeriesId(s, seriesCatalog), sessionNo, seriesCatalog),
+          ) ||
           matchingEnrollments.find((s) =>
             isSessionInSeries(resolveStudentSeriesId(s, seriesCatalog), sessionNo, seriesCatalog),
-          ) || matchingEnrollments[0];
+          ) ||
+          matchingEnrollments[0];
 
         const session = sessions.find((s) => Number(s.Session_No) === sessionNo);
         if (!session) {
@@ -626,9 +684,21 @@ export default async function handler(req, res) {
           (s) => String(s.Student_Gmail || '').trim().toLowerCase() === user.email,
         );
         const student =
+          matchingEnrollments.find(
+            (s) =>
+              s.Payment_Status === 'Active' &&
+              isSessionInSeries(resolveStudentSeriesId(s, seriesCatalog), sessionNo, seriesCatalog) &&
+              parseUnlockedSessions(s.Unlocked_Sessions).includes(sessionNo),
+          ) ||
+          matchingEnrollments.find(
+            (s) =>
+              s.Payment_Status === 'Active' &&
+              isSessionInSeries(resolveStudentSeriesId(s, seriesCatalog), sessionNo, seriesCatalog),
+          ) ||
           matchingEnrollments.find((s) =>
             isSessionInSeries(resolveStudentSeriesId(s, seriesCatalog), sessionNo, seriesCatalog),
-          ) || matchingEnrollments[0];
+          ) ||
+          matchingEnrollments[0];
         const session = sessions.find((s) => Number(s.Session_No) === sessionNo);
 
         if (!session) {
