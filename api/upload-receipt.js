@@ -11,8 +11,11 @@ import { verifyUserFromRequest, isAdminEmail } from './_lib/auth.js';
 const ALLOWED_RECEIPT_MIMES = new Set([
   'image/jpeg',
   'image/jpg',
+  'image/pjpeg',
   'image/png',
   'image/webp',
+  'image/heic',
+  'image/heif',
   'application/pdf',
 ]);
 
@@ -107,13 +110,23 @@ export default async function handler(req, res) {
       sessionNo,
     } = body;
 
-    if (!fileName || !mimeType || !fileBase64) {
+    if (!fileName || !fileBase64) {
       return res.status(400).json({
-        error: 'Fail tidak lengkap (fileName, mimeType, fileBase64 diperlukan).',
+        error: 'Fail tidak lengkap (fileName dan fileBase64 diperlukan).',
       });
     }
 
-    const cleanMime = String(mimeType).toLowerCase().trim();
+    const inferMimeFromName = (name) => {
+      const lower = String(name || '').toLowerCase();
+      if (lower.endsWith('.pdf')) return 'application/pdf';
+      if (lower.endsWith('.png')) return 'image/png';
+      if (lower.endsWith('.webp')) return 'image/webp';
+      if (lower.endsWith('.heic')) return 'image/heic';
+      if (lower.endsWith('.heif')) return 'image/heif';
+      return 'image/jpeg';
+    };
+
+    const cleanMime = String(mimeType || inferMimeFromName(fileName)).toLowerCase().trim();
     const isSessionMaterial = uploadKind === 'module' || uploadKind === 'answer';
     const allowedMimes = isSessionMaterial ? ALLOWED_MATERIAL_MIMES : ALLOWED_RECEIPT_MIMES;
     if (!allowedMimes.has(cleanMime)) {

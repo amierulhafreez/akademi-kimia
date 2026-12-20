@@ -213,10 +213,21 @@ export function EnrollmentModal({
 
     setSubmitting(true);
     try {
+      const inferMime = (file: File) => {
+        if (file.type && file.type.trim()) return file.type;
+        const lower = file.name.toLowerCase();
+        if (lower.endsWith('.pdf')) return 'application/pdf';
+        if (lower.endsWith('.png')) return 'image/png';
+        if (lower.endsWith('.webp')) return 'image/webp';
+        if (lower.endsWith('.heic')) return 'image/heic';
+        if (lower.endsWith('.heif')) return 'image/heif';
+        return 'image/jpeg';
+      };
+
       const base64 = await fileToBase64(receiptFile);
       const uploadRes = await uploadReceiptFile({
         fileName: receiptFile.name,
-        mimeType: receiptFile.type,
+        mimeType: inferMime(receiptFile),
         fileBase64: base64,
         studentGmail: studentGmail.trim().toLowerCase(),
       });
