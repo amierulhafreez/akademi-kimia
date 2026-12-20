@@ -7,12 +7,14 @@ import { LoginModal } from './components/LoginModal';
 import { EnrollmentModal } from './components/EnrollmentModal';
 import { FeedbackModal } from './components/FeedbackModal';
 import { GuideModal } from './components/GuideModal';
+import { Footer } from './components/Footer';
+import { LegalModal, type LegalTab } from './components/LegalModal';
 import { LandingPage } from './pages/LandingPage';
 import { StudentPortalPage } from './pages/StudentPortalPage';
 import { AdminDashboardPage } from './pages/AdminDashboardPage';
 import { fetchPublicData, trackSiteVisit } from './lib/api';
-import { ECOSYSTEM_LINKS, SERIES_CATALOG, toWhatsAppLink } from './data/curriculum';
-import { Eye, MessageCircle, MessageSquareQuote } from 'lucide-react';
+import { SERIES_CATALOG, toWhatsAppLink } from './data/curriculum';
+import { MessageCircle, MessageSquareQuote } from 'lucide-react';
 import type { AppSettings, PackageId, PublicSession, SeriesDefinition } from './types';
 
 let visitTrackedInMemory = false;
@@ -32,6 +34,8 @@ function AppShell() {
   const [enrollOpen, setEnrollOpen] = useState(false);
   const [feedbackOpen, setFeedbackOpen] = useState(false);
   const [guideOpen, setGuideOpen] = useState(false);
+  const [legalOpen, setLegalOpen] = useState(false);
+  const [legalTab, setLegalTab] = useState<LegalTab>('terms');
   const [enrollPackageId, setEnrollPackageId] = useState<PackageId>('full');
   const [enrollSessionNo, setEnrollSessionNo] = useState<number | null>(null);
   const [enrollSeriesId, setEnrollSeriesId] = useState<string>('siri-persediaan-f4-f5');
@@ -135,58 +139,16 @@ function AppShell() {
         />
       </Routes>
 
-      <footer className="border-t border-slate-200/70 bg-white/60 py-8 backdrop-blur-md">
-        <div className="mx-auto flex max-w-7xl flex-col items-center justify-between gap-4 px-4 text-center text-xs text-slate-500 sm:flex-row sm:px-6 sm:text-left">
-          <div>
-            <p className="font-bold text-[#0F172A]">
-              Akademi Kimia • akademikimia.cikguhafreez.my
-            </p>
-            <p className="mt-0.5">
-              Dikuasakan oleh Cikgu Hafreez — Guru Kimia MRSM Bagan Datuk
-            </p>
-            {visitorCount !== null && (
-              <p className="mt-1 inline-flex items-center gap-1.5 rounded-full border border-slate-200 bg-white/80 px-2.5 py-0.5 font-mono text-[11px] font-bold text-slate-700">
-                <Eye className="h-3 w-3 text-[#2563EB]" />
-                {visitorCount.toLocaleString('ms-MY')} pelawat portal
-              </p>
-            )}
-          </div>
-          <div className="flex flex-col items-center gap-3 sm:items-end">
-            <div className="flex flex-wrap justify-center gap-2">
-              <a
-                href={cikguWhatsappHref}
-                target="_blank"
-                rel="noreferrer"
-                className="inline-flex items-center gap-1.5 rounded-xl border border-emerald-200 bg-emerald-50 px-3 py-1.5 font-bold text-emerald-700 transition hover:bg-emerald-100"
-              >
-                <MessageCircle className="h-3.5 w-3.5 text-[#25D366]" />
-                Hubungi Cikgu Hafreez (WhatsApp)
-              </a>
-              <button
-                type="button"
-                onClick={() => setFeedbackOpen(true)}
-                className="inline-flex items-center gap-1.5 rounded-xl border border-blue-200 bg-blue-50 px-3 py-1.5 font-bold text-[#2563EB] transition hover:bg-blue-100"
-              >
-                <MessageSquareQuote className="h-3.5 w-3.5" />
-                Borang Maklum Balas
-              </button>
-            </div>
-            <div className="flex flex-wrap justify-center gap-4 font-semibold">
-              {ECOSYSTEM_LINKS.map((item) => (
-                <a
-                  key={item.domain}
-                  href={item.url}
-                  target="_blank"
-                  rel="noreferrer"
-                  className="hover:text-[#2563EB]"
-                >
-                  {item.domain === 'cikguhafreez.my' ? item.domain : item.name}
-                </a>
-              ))}
-            </div>
-          </div>
-        </div>
-      </footer>
+      <Footer
+        cikguWhatsappHref={cikguWhatsappHref}
+        visitorCount={visitorCount}
+        onOpenFeedback={() => setFeedbackOpen(true)}
+        onOpenGuide={() => setGuideOpen(true)}
+        onOpenLegal={(tab) => {
+          setLegalTab(tab);
+          setLegalOpen(true);
+        }}
+      />
 
       {/* Floating Quick Help & Feedback Bar */}
       <div className="fixed bottom-4 right-4 z-40 flex items-center gap-2">
@@ -215,6 +177,12 @@ function AppShell() {
         open={guideOpen}
         onClose={() => setGuideOpen(false)}
         onOpenEnroll={() => handleOpenEnroll('full')}
+      />
+      <LegalModal
+        open={legalOpen}
+        initialTab={legalTab}
+        onTabChange={setLegalTab}
+        onClose={() => setLegalOpen(false)}
       />
 
       <EnrollmentModal
