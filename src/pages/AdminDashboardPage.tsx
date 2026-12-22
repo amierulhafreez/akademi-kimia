@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
+  ArrowUpDown,
   BarChart3,
   Check,
   CheckCircle2,
@@ -16,6 +17,7 @@ import {
   Radio,
   RefreshCw,
   Save,
+  Search,
   Send,
   Settings,
   ShieldAlert,
@@ -85,6 +87,14 @@ export function AdminDashboardPage({
   const [statusFilter, setStatusFilter] = useState<'All' | 'Pending' | 'Active' | 'Rejected'>(
     'All',
   );
+  const [studentSearch, setStudentSearch] = useState('');
+  const [formLevelFilter, setFormLevelFilter] = useState<'all' | 'F3' | 'F4'>('all');
+  const [categoryFilter, setCategoryFilter] = useState<'all' | 'paid' | 'sponsored' | 'vip'>('all');
+  const [sessionNoFilter, setSessionNoFilter] = useState<'all' | number>('all');
+  const [sortField, setSortField] = useState<
+    'registered' | 'name' | 'school' | 'form' | 'package' | 'status'
+  >('registered');
+  const [sortDir, setSortDir] = useState<'asc' | 'desc'>('desc');
   const [attendanceSessionFilter, setAttendanceSessionFilter] = useState<string>('all');
   const [attendanceTypeFilter, setAttendanceTypeFilter] = useState<string>('all');
 
@@ -191,20 +201,124 @@ export function AdminDashboardPage({
     [data?.seriesCatalog],
   );
 
+  const handleToggleSort = (
+    field: 'registered' | 'name' | 'school' | 'form' | 'package' | 'status',
+  ) => {
+    if (sortField === field) {
+      setSortDir((d) => (d === 'asc' ? 'desc' : 'asc'));
+    } else {
+      setSortField(field);
+      setSortDir(field === 'registered' ? 'desc' : 'asc');
+    }
+  };
+
+  const hasActiveStudentFilters =
+    studentSearch.trim() !== '' ||
+    formLevelFilter !== 'all' ||
+    categoryFilter !== 'all' ||
+    sessionNoFilter !== 'all' ||
+    statusFilter !== 'All' ||
+    seriesFilter !== 'all';
+
+  const resetStudentFilters = () => {
+    setStudentSearch('');
+    setFormLevelFilter('all');
+    setCategoryFilter('all');
+    setSessionNoFilter('all');
+    setStatusFilter('All');
+    setSeriesFilter('all');
+    setSortField('registered');
+    setSortDir('desc');
+  };
+
   const filteredStudents = useMemo(() => {
     if (!data?.students) return [];
-    const sorted = [...data.students]
-      .filter((s) =>
-        seriesFilter === 'all' ? true : resolveStudentSeriesId(s, catalog) === seriesFilter,
-      )
-      .sort((a, b) => {
-        if (a.Payment_Status === 'Pending' && b.Payment_Status !== 'Pending') return -1;
-        if (b.Payment_Status === 'Pending' && a.Payment_Status !== 'Pending') return 1;
-        return b.Registered_At.localeCompare(a.Registered_At);
-      });
-    if (statusFilter === 'All') return sorted;
-    return sorted.filter((s) => s.Payment_Status === statusFilter);
-  }, [data, catalog, seriesFilter, statusFilter]);
+    const q = studentSearch.trim().toLowerCase();
+
+    const filtered = data.students.filter((s) => {
+      if (seriesFilter !== 'all' && resolveStudentSeriesId(s, catalog) !== seriesFilter) {
+        return false;
+      }
+      if (statusFilter !== 'All' && s.Payment_Status !== statusFilter) {
+        return false;
+      }
+      if (formLevelFilter !== 'all' && s.Form_Level !== formLevelFilter) {
+        return false;
+      }
+      const isSponsored = String(s.Is_Sponsored || '').trim().toUpperCase() === 'TRUE';
+      const isVip = isEligibleForNotaKimiaVip(s, catalog);
+      if (categoryFilter === 'sponsored' && !isSponsored) return false;
+      if (categoryFilter === 'paid' && isSponsored) return false;
+      if (categoryFilter === 'vip' && !isVip) return false;
+
+      if (sessionNoFilter !== 'all') {
+        const list = parseUnlockedList(s.Unlocked_Sessions || '');
+        if (!list.includes(sessionNoFilter)) return false;
+      }
+
+      if (q) {
+        const haystack = [
+          s.Student_ID,
+          s.Full_Name,
+          s.Student_Gmail,
+          s.School_Name,
+          s.Parent_Name || '',
+          s.Parent_WhatsApp || '',
+          formatMalaysiaWhatsapp(s.Parent_WhatsApp),
+          s.Selected_Package,
+          s.Unlocked_Sessions,
+        ]
+          .join(' ')
+          .toLowerCase();
+        if (!haystack.includes(q)) return false;
+      }
+
+      return true;
+    });
+
+    const dir = sortDir === 'asc' ? 1 : -1;
+    return [...filtered].sort((a, b) => {
+      if (sortField === 'registered') {
+        // Keep Pending at top when sorting by newest
+        if (sortDir === 'desc') {
+          if (a.Payment_Status === 'Pending' && b.Payment_Status !== 'Pending') return -1;
+          if (b.Payment_Status === 'Pending' && a.Payment_Status !== 'Pending') return 1;
+        }
+        return (a.Registered_At || '').localeCompare(b.Registered_At || '') * dir;
+      }
+      if (sortField === 'name') {
+        return (a.Full_Name || '').localeCompare(b.Full_Name || '', 'ms') * dir;
+      }
+      if (sortField === 'school') {
+        return (a.School_Name || '').localeCompare(b.School_Name || '', 'ms') * dir;
+      }
+      if (sortField === 'form') {
+        return (a.Form_Level || '').localeCompare(b.Form_Level || '') * dir;
+      }
+      if (sortField === 'package') {
+        const aCount = parseUnlockedList(a.Unlocked_Sessions || '').length;
+        const bCount = parseUnlockedList(b.Unlocked_Sessions || '').length;
+        if (aCount !== bCount) return (aCount - bCount) * dir;
+        return (a.Selected_Package || '').localeCompare(b.Selected_Package || '', 'ms') * dir;
+      }
+      if (sortField === 'status') {
+        const order: Record<string, number> = { Pending: 1, Active: 2, Rejected: 3 };
+        return ((order[a.Payment_Status] || 9) - (order[b.Payment_Status] || 9)) * dir;
+      }
+      return 0;
+    });
+  }, [
+    data,
+    catalog,
+    seriesFilter,
+    statusFilter,
+    formLevelFilter,
+    categoryFilter,
+    sessionNoFilter,
+    studentSearch,
+    sortField,
+    sortDir,
+  ]);
 
   const filteredSessions = useMemo(() => {
     if (!data?.sessions) return [];
@@ -1188,14 +1302,174 @@ export function AdminDashboardPage({
             </div>
           </div>
 
+          {/* Search, Category Filters & Sort Toolbar */}
+          <div className="mb-4 space-y-2.5 rounded-2xl border border-slate-200/80 bg-slate-50/70 p-3">
+            <div className="flex flex-col gap-2.5 lg:flex-row lg:items-center">
+              <div className="relative flex-1">
+                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  value={studentSearch}
+                  onChange={(e) => setStudentSearch(e.target.value)}
+                  placeholder="Cari nama pelajar, emel, sekolah, waris, no. WA atau ID..."
+                  className="glass-input w-full rounded-xl py-2 pl-9 pr-8 text-xs font-medium sm:text-sm"
+                />
+                {studentSearch && (
+                  <button
+                    type="button"
+                    onClick={() => setStudentSearch('')}
+                    aria-label="Kosongkan carian"
+                    className="absolute right-2.5 top-1/2 -translate-y-1/2 rounded-full p-0.5 text-slate-400 hover:bg-slate-200 hover:text-slate-700"
+                  >
+                    <X className="h-3.5 w-3.5" />
+                  </button>
+                )}
+              </div>
+
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={formLevelFilter}
+                  onChange={(e) => setFormLevelFilter(e.target.value as 'all' | 'F3' | 'F4')}
+                  aria-label="Tapis Tingkatan"
+                  className="glass-input rounded-xl px-2.5 py-2 text-xs font-bold text-slate-700"
+                >
+                  <option value="all">Semua Tingkatan</option>
+                  <option value="F3">Tingkatan 3</option>
+                  <option value="F4">Tingkatan 4</option>
+                </select>
+
+                <select
+                  value={categoryFilter}
+                  onChange={(e) =>
+                    setCategoryFilter(e.target.value as 'all' | 'paid' | 'sponsored' | 'vip')
+                  }
+                  aria-label="Tapis Kategori Yuran"
+                  className="glass-input rounded-xl px-2.5 py-2 text-xs font-bold text-slate-700"
+                >
+                  <option value="all">Semua Kategori</option>
+                  <option value="paid">Berbayar Normal</option>
+                  <option value="sponsored">♥ Sumbangan (RM0)</option>
+                  <option value="vip">⭐ VIP Nota Kimia</option>
+                </select>
+
+                <select
+                  value={sessionNoFilter === 'all' ? 'all' : String(sessionNoFilter)}
+                  onChange={(e) =>
+                    setSessionNoFilter(
+                      e.target.value === 'all' ? 'all' : Number(e.target.value),
+                    )
+                  }
+                  aria-label="Tapis Sesi"
+                  className="glass-input rounded-xl px-2.5 py-2 text-xs font-bold text-slate-700"
+                >
+                  <option value="all">Semua Sesi</option>
+                  {(data.sessions || []).map((ses) => (
+                    <option key={ses.Session_No} value={String(ses.Session_No)}>
+                      Sesi {ses.Session_No}
+                    </option>
+                  ))}
+                </select>
+
+                <select
+                  value={`${sortField}:${sortDir}`}
+                  onChange={(e) => {
+                    const [field, dir] = e.target.value.split(':');
+                    setSortField(
+                      field as 'registered' | 'name' | 'school' | 'form' | 'package' | 'status',
+                    );
+                    setSortDir(dir as 'asc' | 'desc');
+                  }}
+                  aria-label="Susun Mengikut"
+                  className="glass-input rounded-xl px-2.5 py-2 text-xs font-bold text-slate-700"
+                >
+                  <option value="registered:desc">Susun: Terkini</option>
+                  <option value="registered:asc">Susun: Terlama</option>
+                  <option value="name:asc">Nama: A → Z</option>
+                  <option value="name:desc">Nama: Z → A</option>
+                  <option value="school:asc">Sekolah: A → Z</option>
+                  <option value="school:desc">Sekolah: Z → A</option>
+                  <option value="form:asc">Tingkatan: T3 → T4</option>
+                  <option value="form:desc">Tingkatan: T4 → T3</option>
+                  <option value="package:desc">Bil. Sesi: Terbanyak</option>
+                  <option value="package:asc">Bil. Sesi: Terendah</option>
+                  <option value="status:asc">Status: Menunggu → Aktif</option>
+                </select>
+              </div>
+            </div>
+
+            <div className="flex flex-wrap items-center justify-between gap-2 text-[11px] font-semibold text-slate-500">
+              <span>
+                Menunjukkan{' '}
+                <strong className="font-mono text-[#0F172A]">{filteredStudents.length}</strong>{' '}
+                daripada{' '}
+                <strong className="font-mono text-[#0F172A]">{data.students.length}</strong>{' '}
+                rekod pelajar
+              </span>
+              {hasActiveStudentFilters && (
+                <button
+                  type="button"
+                  onClick={resetStudentFilters}
+                  className="inline-flex items-center gap-1 rounded-lg bg-white px-2.5 py-1 text-[11px] font-bold text-[#DC2626] ring-1 ring-slate-200 hover:bg-red-50"
+                >
+                  <X className="h-3 w-3" />
+                  Reset Tapisan
+                </button>
+              )}
+            </div>
+          </div>
+
           <div className="overflow-x-auto">
             <table className="w-full min-w-[820px] border-collapse text-left text-sm">
               <thead>
                 <tr className="border-b border-slate-200 text-xs uppercase text-slate-500">
-                  <th className="py-3 pr-4">Pelajar</th>
-                  <th className="py-3 pr-4">Sekolah / Tingkatan</th>
-                  <th className="py-3 pr-4">Pakej &amp; Sesi</th>
-                  <th className="py-3 pr-4">Status</th>
+                  <th className="py-3 pr-4">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSort('name')}
+                      className="inline-flex items-center gap-1 uppercase hover:text-[#0F172A]"
+                    >
+                      Pelajar
+                      <ArrowUpDown
+                        className={`h-3 w-3 ${sortField === 'name' ? 'text-[#2563EB]' : 'opacity-40'}`}
+                      />
+                    </button>
+                  </th>
+                  <th className="py-3 pr-4">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSort('school')}
+                      className="inline-flex items-center gap-1 uppercase hover:text-[#0F172A]"
+                    >
+                      Sekolah / Tingkatan
+                      <ArrowUpDown
+                        className={`h-3 w-3 ${sortField === 'school' ? 'text-[#2563EB]' : 'opacity-40'}`}
+                      />
+                    </button>
+                  </th>
+                  <th className="py-3 pr-4">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSort('package')}
+                      className="inline-flex items-center gap-1 uppercase hover:text-[#0F172A]"
+                    >
+                      Pakej &amp; Sesi
+                      <ArrowUpDown
+                        className={`h-3 w-3 ${sortField === 'package' ? 'text-[#2563EB]' : 'opacity-40'}`}
+                      />
+                    </button>
+                  </th>
+                  <th className="py-3 pr-4">
+                    <button
+                      type="button"
+                      onClick={() => handleToggleSort('status')}
+                      className="inline-flex items-center gap-1 uppercase hover:text-[#0F172A]"
+                    >
+                      Status
+                      <ArrowUpDown
+                        className={`h-3 w-3 ${sortField === 'status' ? 'text-[#2563EB]' : 'opacity-40'}`}
+                      />
+                    </button>
+                  </th>
                   <th className="py-3 pr-4">Resit</th>
                   <th className="py-3 text-right">Tindakan</th>
                 </tr>
