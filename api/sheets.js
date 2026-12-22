@@ -45,6 +45,78 @@ const ALLOWED_ORIGINS = new Set([
   'http://localhost:3000',
 ]);
 
+const MONTH_MAP = {
+  jan: 1, januari: 1, january: 1,
+  feb: 2, februari: 2, february: 2,
+  mac: 3, mar: 3, march: 3,
+  apr: 4, april: 4,
+  mei: 5, may: 5,
+  jun: 6, june: 6,
+  jul: 7, julai: 7, july: 7,
+  ogo: 8, ogos: 8, aug: 8, august: 8,
+  sep: 9, sept: 9, september: 9,
+  okt: 10, oct: 10, oktober: 10, october: 10,
+  nov: 11, november: 11,
+  dis: 12, dec: 12, disember: 12, december: 12,
+};
+
+function parseTimeToMinutes(timeRaw) {
+  const m = String(timeRaw || '').trim().match(/^(\d{1,2})(?::(\d{2}))?\s*(AM|PM)?$/i);
+  if (!m) return null;
+  let hour = Number(m[1]);
+  const minute = Number(m[2] || 0);
+  const mer = m[3] ? m[3].toUpperCase() : null;
+  if (mer === 'PM' && hour < 12) hour += 12;
+  if (mer === 'AM' && hour === 12) hour = 0;
+  if (hour < 0 || hour > 23 || minute < 0 || minute > 59) return null;
+  return hour * 60 + minute;
+}
+
+function isWithinAutoLiveWindow(dateStr, timeSlotStr, bufferMinutes = 15, nowMs = Date.now()) {
+  const dRaw = String(dateStr || '').trim();
+  const tRaw = String(timeSlotStr || '').trim();
+  if (!dRaw || !tRaw) return false;
+
+  let year;
+  let month;
+  let day;
+
+  const isoMatch = dRaw.match(/^(\d{4})-(\d{1,2})-(\d{1,2})$/);
+  if (isoMatch) {
+    year = Number(isoMatch[1]);
+    month = Number(isoMatch[2]);
+    day = Number(isoMatch[3]);
+  } else {
+    const textMatch = dRaw.match(/(\d{1,2})\s+([A-Za-z]+)\s+(\d{4})/);
+    if (!textMatch) return false;
+    day = Number(textMatch[1]);
+    month = MONTH_MAP[textMatch[2].toLowerCase()];
+    year = Number(textMatch[3]);
+  }
+  if (!year || !month || !day) return false;
+
+  const parts = tRaw.split(/\s*[–—-]\s*/);
+  if (parts.length < 2) return false;
+  const startMin = parseTimeToMinutes(parts[0]);
+  const endMin = parseTimeToMinutes(parts[1]);
+  if (startMin === null || endMin === null) return false;
+
+  const pad = (n) => String(n).padStart(2, '0');
+  const startIso = `${year}-${pad(month)}-${pad(day)}T${pad(Math.floor(startMin / 60))}:${pad(startMin % 60)}:00+08:00`;
+  const endIso = `${year}-${pad(month)}-${pad(day)}T${pad(Math.floor(endMin / 60))}:${pad(endMin % 60)}:00+08:00`;
+  const startMs = Date.parse(startIso);
+  let endMs = Date.parse(endIso);
+  if (Number.isNaN(startMs) || Number.isNaN(endMs)) return false;
+  if (endMs <= startMs) endMs += 24 * 60 * 60 * 1000;
+
+  const bufferMs = bufferMinutes * 60 * 1000;
+  return nowMs >= startMs - bufferMs && nowMs <= endMs + bufferMs;
+}
+
+function isEffectiveLiveOpen(session) {
+  return Boolean(session?.Is_Live_Open) || isWithinAutoLiveWindow(session?.Date, session?.Time_Slot, 15);
+}
+
 function sanitizePublicSession(session, occupancy = {}) {
   const sessionNo = Number(session.Session_No);
   // NEVER expose Meet_URL, Worksheet_PDF_URL, Answer_PDF_URL, Recording_Drive_URL, or seat counts publicly
@@ -56,7 +128,8 @@ function sanitizePublicSession(session, occupancy = {}) {
     Time_Slot: session.Time_Slot,
     NotaKimia_URL: session.NotaKimia_URL,
     SimulasiKimia_URL: session.SimulasiKimia_URL,
-    Is_Live_Open: Boolean(session.Is_Live_Open),
+    Is_Live_Open: isEffectiveLiveOpen(session),
+    isAutoLive: isWithinAutoLiveWindow(session.Date, session.Time_Slot, 15),
     isFull: (occupancy[sessionNo] || 0) >= MAX_SESSION_SEATS,
   };
 }
@@ -663,7 +736,7 @@ export default async function handler(req, res) {
               .status(403)
               .json({ error: `Sesi ${sessionNo} tidak termasuk dalam pakej anda.` });
           }
-          if (!session.Is_Live_Open) {
+          if (!isEffectiveLiveOpen(session)) {
             return res
               .status(403)
               .json({ error: 'Bilik Google Meet untuk sesi ini belum dibuka oleh Cikgu Hafreez.' });
