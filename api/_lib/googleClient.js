@@ -22,6 +22,7 @@ export const SHEET_HEADERS = {
     'Series_ID',
     'Parent_Name',
     'NotaKimia_VIP',
+    'Is_Sponsored',
   ],
   Sessions: [
     'Session_No',
@@ -221,7 +222,7 @@ export async function getStudents() {
     const sheets = getSheetsApi();
     const res = await sheets.spreadsheets.values.get({
       spreadsheetId: process.env.GOOGLE_SHEET_ID,
-      range: 'Students!A1:N',
+      range: 'Students!A1:O',
     });
     return rowsToObjects(res.data.values || [], SHEET_HEADERS.Students).map((s) => ({
       ...s,
@@ -249,7 +250,7 @@ export async function appendStudent(student) {
   };
   await sheets.spreadsheets.values.append({
     spreadsheetId: process.env.GOOGLE_SHEET_ID,
-    range: 'Students!A:N',
+    range: 'Students!A:O',
     valueInputOption: 'USER_ENTERED',
     requestBody: {
       values: [objectToRow(sheetStudent, SHEET_HEADERS.Students)],
@@ -277,7 +278,7 @@ export async function updateStudentById(studentId, patch) {
   const sheets = getSheetsApi();
   const res = await sheets.spreadsheets.values.get({
     spreadsheetId: process.env.GOOGLE_SHEET_ID,
-    range: 'Students!A1:N',
+    range: 'Students!A1:O',
   });
   const rows = res.data.values || [];
   const rowIndex = rows.findIndex((r, i) => i > 0 && r[0] === studentId);
@@ -302,7 +303,7 @@ export async function updateStudentById(studentId, patch) {
   };
   await sheets.spreadsheets.values.update({
     spreadsheetId: process.env.GOOGLE_SHEET_ID,
-    range: `Students!A${sheetRowNumber}:N${sheetRowNumber}`,
+    range: `Students!A${sheetRowNumber}:O${sheetRowNumber}`,
     valueInputOption: 'USER_ENTERED',
     requestBody: {
       values: [objectToRow(sheetUpdated, SHEET_HEADERS.Students)],
@@ -323,7 +324,7 @@ export async function deleteStudentById(studentId) {
   const sheets = getSheetsApi();
   const res = await sheets.spreadsheets.values.get({
     spreadsheetId: process.env.GOOGLE_SHEET_ID,
-    range: 'Students!A1:N',
+    range: 'Students!A1:O',
   });
   const rows = res.data.values || [];
   const header = rows[0] || SHEET_HEADERS.Students;
@@ -332,11 +333,11 @@ export async function deleteStudentById(studentId) {
 
   await sheets.spreadsheets.values.clear({
     spreadsheetId: process.env.GOOGLE_SHEET_ID,
-    range: 'Students!A1:N',
+    range: 'Students!A1:O',
   });
   await sheets.spreadsheets.values.update({
     spreadsheetId: process.env.GOOGLE_SHEET_ID,
-    range: 'Students!A1:N',
+    range: 'Students!A1:O',
     valueInputOption: 'USER_ENTERED',
     requestBody: {
       values: remaining.length > 0 ? remaining : [header],

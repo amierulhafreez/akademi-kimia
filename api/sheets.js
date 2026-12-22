@@ -300,31 +300,41 @@ export default async function handler(req, res) {
         const pendingStudents = enrichedStudents.filter((s) => s.Payment_Status === 'Pending');
         const rejectedStudents = enrichedStudents.filter((s) => s.Payment_Status === 'Rejected');
 
+        const isSponsoredStudent = (s) =>
+          String(s.Is_Sponsored || '').trim().toUpperCase() === 'TRUE';
+
+        const sponsoredActiveStudents = activeStudents.filter(isSponsoredStudent);
+        const sponsoredCount = enrichedStudents.filter(isSponsoredStudent).length;
+
         const totalRevenueRM =
           Math.round(
-            activeStudents.reduce(
-              (sum, s) =>
-                sum +
-                calculatePackagePrice(
-                  s.Selected_Package,
-                  s.Unlocked_Sessions,
-                  getSeriesSessionCount(s.Series_ID, seriesCatalog),
-                ),
-              0,
-            ) * 100,
+            activeStudents
+              .filter((s) => !isSponsoredStudent(s))
+              .reduce(
+                (sum, s) =>
+                  sum +
+                  calculatePackagePrice(
+                    s.Selected_Package,
+                    s.Unlocked_Sessions,
+                    getSeriesSessionCount(s.Series_ID, seriesCatalog),
+                  ),
+                0,
+              ) * 100,
           ) / 100;
         const pendingRevenueRM =
           Math.round(
-            pendingStudents.reduce(
-              (sum, s) =>
-                sum +
-                calculatePackagePrice(
-                  s.Selected_Package,
-                  s.Unlocked_Sessions,
-                  getSeriesSessionCount(s.Series_ID, seriesCatalog),
-                ),
-              0,
-            ) * 100,
+            pendingStudents
+              .filter((s) => !isSponsoredStudent(s))
+              .reduce(
+                (sum, s) =>
+                  sum +
+                  calculatePackagePrice(
+                    s.Selected_Package,
+                    s.Unlocked_Sessions,
+                    getSeriesSessionCount(s.Series_ID, seriesCatalog),
+                  ),
+                0,
+              ) * 100,
           ) / 100;
 
         const liveAttendanceBySession = sessions.map((session) => {
@@ -368,6 +378,7 @@ export default async function handler(req, res) {
             rejectedCount: rejectedStudents.length,
             totalRevenueRM,
             pendingRevenueRM,
+            sponsoredCount: sponsoredActiveStudents.length || sponsoredCount,
             visitorCount: Number(settings.Visitor_Count) || 0,
             liveAttendanceBySession,
           },
@@ -795,6 +806,7 @@ export default async function handler(req, res) {
           Parent_WhatsApp,
           Selected_Package,
           NotaKimia_VIP,
+          Is_Sponsored,
         } = body;
         if (!studentId) {
           return res.status(400).json({ error: 'studentId diperlukan.' });
@@ -829,6 +841,10 @@ export default async function handler(req, res) {
         if (NotaKimia_VIP !== undefined) {
           const normVip = String(NotaKimia_VIP).trim().toUpperCase();
           patch.NotaKimia_VIP = ['TRUE', 'FALSE'].includes(normVip) ? normVip : '';
+        }
+        if (Is_Sponsored !== undefined) {
+          const normSponsored = String(Is_Sponsored).trim().toUpperCase();
+          patch.Is_Sponsored = normSponsored === 'TRUE' ? 'TRUE' : '';
         }
         if (Payment_Status && ['Pending', 'Active', 'Rejected'].includes(Payment_Status)) {
           patch.Payment_Status = Payment_Status;

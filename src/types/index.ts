@@ -43,6 +43,7 @@ export interface StudentRecord {
   Series_ID?: string;
   Parent_Name?: string;
   NotaKimia_VIP?: string;
+  Is_Sponsored?: string;
 }
 
 export interface PublicSession {
@@ -140,6 +141,7 @@ export interface AdminOverviewResponse {
     rejectedCount: number;
     totalRevenueRM: number;
     pendingRevenueRM: number;
+    sponsoredCount?: number;
     visitorCount: number;
     liveAttendanceBySession: SessionAttendanceStat[];
   };

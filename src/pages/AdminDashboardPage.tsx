@@ -105,6 +105,7 @@ export function AdminDashboardPage({
     Parent_WhatsApp: '',
     Selected_Package: '',
     NotaKimia_VIP: '',
+    Is_Sponsored: '',
   });
 
   // Session inline drafts
@@ -282,7 +283,36 @@ export function AdminDashboardPage({
       Parent_WhatsApp: student.Parent_WhatsApp || '',
       Selected_Package: student.Selected_Package || '',
       NotaKimia_VIP: student.NotaKimia_VIP || '',
+      Is_Sponsored: student.Is_Sponsored || '',
     });
+  };
+
+  const handleToggleStudentSponsored = async (student: StudentRecord) => {
+    if (!token) return;
+    const isCurrentlySponsored =
+      String(student.Is_Sponsored || '').trim().toUpperCase() === 'TRUE';
+    const nextValue = isCurrentlySponsored ? '' : 'TRUE';
+    setSavingStudentId(student.Student_ID);
+    try {
+      await adminUpdateStudent(token, {
+        studentId: student.Student_ID,
+        Is_Sponsored: nextValue,
+      });
+      showToast(
+        nextValue === 'TRUE'
+          ? `Pendaftaran ${student.Full_Name} ditandakan sebagai Sumbangan (RM0 — tidak dikira dalam kutipan).`
+          : `Pendaftaran ${student.Full_Name} dikembalikan kepada yuran berbayar normal.`,
+        'success',
+      );
+      await loadOverview();
+    } catch (err) {
+      showToast(
+        err instanceof Error ? err.message : 'Gagal mengemas kini status sumbangan.',
+        'error',
+      );
+    } finally {
+      setSavingStudentId(null);
+    }
   };
 
   const handleToggleStudentVip = async (student: StudentRecord) => {
@@ -976,9 +1006,14 @@ export function AdminDashboardPage({
           <p className="mt-2 font-mono text-3xl font-extrabold text-white">
             RM{Number(data.kpis.totalRevenueRM).toFixed(2)}
           </p>
-          <p className="mt-1 flex items-center gap-1.5 text-xs text-slate-300">
+          <p className="mt-1 flex flex-wrap items-center gap-1.5 text-xs text-slate-300">
             <Eye className="h-3.5 w-3.5 text-blue-300" />
             {(data.kpis.visitorCount ?? 0).toLocaleString('ms-MY')} pelawat portal
+            {(data.kpis.sponsoredCount ?? 0) > 0 && (
+              <span className="rounded-full bg-rose-500/20 px-2 py-0.5 text-[10px] font-bold text-rose-200">
+                {data.kpis.sponsoredCount} sumbangan (RM0)
+              </span>
+            )}
           </p>
         </div>
       </section>
@@ -1245,6 +1280,28 @@ export function AdminDashboardPage({
                             + Beri VIP Nota
                           </button>
                         ) : null}
+                        {String(student.Is_Sponsored || '').trim().toUpperCase() === 'TRUE' ? (
+                          <button
+                            type="button"
+                            disabled={savingStudentId === student.Student_ID}
+                            onClick={() => handleToggleStudentSponsored(student)}
+                            title="Klik untuk kembalikan kepada yuran berbayar normal"
+                            className="inline-flex items-center gap-1 rounded-md border border-rose-300 bg-rose-50 px-2 py-0.5 text-[10px] font-extrabold text-rose-800 hover:bg-rose-100 disabled:opacity-50"
+                          >
+                            ♥ Sumbangan (RM0)
+                            <X className="h-2.5 w-2.5 opacity-60" />
+                          </button>
+                        ) : (
+                          <button
+                            type="button"
+                            disabled={savingStudentId === student.Student_ID}
+                            onClick={() => handleToggleStudentSponsored(student)}
+                            title="Tandakan pendaftaran ini sebagai sumbangan/percuma (RM0)"
+                            className="inline-flex items-center gap-1 rounded-md border border-dashed border-rose-200 bg-white px-2 py-0.5 text-[10px] font-bold text-rose-700 hover:bg-rose-50 disabled:opacity-50"
+                          >
+                            + Sumbangan
+                          </button>
+                        )}
                       </div>
                       <p className="font-semibold text-[#0F172A]">
                         {student.Selected_Package}
@@ -2631,6 +2688,24 @@ export function AdminDashboardPage({
                   <option value="">Auto (Pakej Penuh Siri 01 sahaja)</option>
                   <option value="TRUE">⭐ Aktifkan VIP Khas (Mana-mana Siri/Sesi)</option>
                   <option value="FALSE">Nyahaktif VIP</option>
+                </select>
+              </div>
+
+              <div className="sm:col-span-2">
+                <label className="mb-1 block text-xs font-bold text-slate-700">
+                  Status Kewangan / Rekod Yuran
+                </label>
+                <select
+                  value={profileForm.Is_Sponsored}
+                  onChange={(e) =>
+                    setProfileForm((p) => ({ ...p, Is_Sponsored: e.target.value }))
+                  }
+                  className="glass-input w-full rounded-xl px-3 py-2 text-sm font-semibold"
+                >
+                  <option value="">Berbayar Normal (Dikira dalam Jumlah Kutipan)</option>
+                  <option value="TRUE">
+                    ♥ Sumbangan / Tajaan / Percuma (RM0 — Tidak dikira dalam kutipan)
+                  </option>
                 </select>
               </div>
             </div>
