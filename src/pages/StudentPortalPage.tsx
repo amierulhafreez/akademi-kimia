@@ -59,6 +59,8 @@ export function StudentPortalPage({
   const [error, setError] = useState<string | null>(null);
   const [joiningSessionNo, setJoiningSessionNo] = useState<number | null>(null);
   const [watchingSessionNo, setWatchingSessionNo] = useState<number | null>(null);
+  const [readyMeetUrl, setReadyMeetUrl] = useState<{ sessionNo: number; url: string } | null>(null);
+  const [readyRecordingUrl, setReadyRecordingUrl] = useState<{ sessionNo: number; url: string } | null>(null);
   const inApp = useMemo(() => detectInAppBrowser(), []);
 
   const loadDashboard = useCallback(
@@ -115,16 +117,37 @@ export function StudentPortalPage({
 
   const handleJoinMeet = async (sessionNo: number) => {
     if (!token) return;
+    // Open tab synchronously inside the click gesture so Safari/mobile pop-up blockers do not block it
+    const popup = window.open('', '_blank');
+    if (popup) {
+      popup.opener = null;
+      try {
+        popup.document.write(
+          '<!doctype html><html><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Membuka Google Meet...</title></head><body style="font-family:system-ui,sans-serif;display:flex;align-items:center;justify-content:center;min-height:100vh;margin:0;background:#0F172A;color:#fff;text-align:center;padding:24px;"><div><h2 style="margin:0 0 8px;">Kehadiran sedang direkodkan...</h2><p style="margin:0;opacity:.75;">Sila tunggu sebentar, Google Meet akan dibuka secara automatik.</p></div></body></html>',
+        );
+      } catch {
+        // Ignore cross-origin write restrictions
+      }
+    }
     setJoiningSessionNo(sessionNo);
     try {
       const res = await joinLiveSession(token, sessionNo);
-      showToast(
-        `Kehadiran Live Sesi ${sessionNo} direkodkan! Membuka Google Meet...`,
-        'success',
-      );
-      window.open(res.meetUrl, '_blank', 'noopener,noreferrer');
-      await loadDashboard();
+      setReadyMeetUrl({ sessionNo, url: res.meetUrl });
+      if (popup && !popup.closed) {
+        popup.location.href = res.meetUrl;
+        showToast(
+          `Kehadiran Live Sesi ${sessionNo} direkodkan! Membuka Google Meet...`,
+          'success',
+        );
+      } else {
+        showToast(
+          `Kehadiran direkodkan! Jika Google Meet tidak terbuka automatik, tekan butang "Buka Google Meet Sekarang".`,
+          'info',
+        );
+      }
+      loadDashboard().catch(() => {});
     } catch (err) {
+      if (popup && !popup.closed) popup.close();
       showToast(
         err instanceof Error ? err.message : 'Tidak dapat menyertai Google Meet.',
         'error',
@@ -136,16 +159,29 @@ export function StudentPortalPage({
 
   const handleWatchRecording = async (sessionNo: number) => {
     if (!token) return;
+    const popup = window.open('', '_blank');
+    if (popup) {
+      popup.opener = null;
+    }
     setWatchingSessionNo(sessionNo);
     try {
       const res = await watchSessionRecording(token, sessionNo);
-      showToast(
-        `Kehadiran Rakaman Sesi ${sessionNo} direkodkan! Membuka video...`,
-        'success',
-      );
-      window.open(res.recordingUrl, '_blank', 'noopener,noreferrer');
-      await loadDashboard();
+      setReadyRecordingUrl({ sessionNo, url: res.recordingUrl });
+      if (popup && !popup.closed) {
+        popup.location.href = res.recordingUrl;
+        showToast(
+          `Kehadiran Rakaman Sesi ${sessionNo} direkodkan! Membuka video...`,
+          'success',
+        );
+      } else {
+        showToast(
+          `Kehadiran direkodkan! Tekan pautan "Buka Rakaman Sekarang" jika video tidak terbuka automatik.`,
+          'info',
+        );
+      }
+      loadDashboard().catch(() => {});
     } catch (err) {
+      if (popup && !popup.closed) popup.close();
       showToast(
         err instanceof Error ? err.message : 'Tidak dapat membuka rakaman ulangan.',
         'error',
@@ -587,6 +623,39 @@ export function StudentPortalPage({
                   Kehadiran anda direkod automatik apabila butang diklik.
                 </span>
               </div>
+
+              {readyMeetUrl && readyMeetUrl.sessionNo === nextLiveSession.Session_No && (
+                <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-emerald-400/40 bg-emerald-500/15 px-4 py-3 text-xs text-emerald-100">
+                  <span className="font-semibold">
+                    Kehadiran direkodkan! Jika Google Meet tidak terbuka secara automatik:
+                  </span>
+                  <a
+                    href={readyMeetUrl.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-emerald-500 px-3.5 py-2 text-xs font-extrabold text-white shadow-sm hover:bg-emerald-400"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Buka Google Meet Sekarang
+                  </a>
+                </div>
+              )}
+              {readyRecordingUrl && readyRecordingUrl.sessionNo === nextLiveSession.Session_No && (
+                <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-blue-400/40 bg-blue-500/15 px-4 py-2.5 text-xs text-blue-100">
+                  <span className="font-semibold">
+                    Pautan rakaman sedia dibuka:
+                  </span>
+                  <a
+                    href={readyRecordingUrl.url}
+                    target="_blank"
+                    rel="noreferrer"
+                    className="inline-flex items-center gap-1.5 rounded-xl bg-blue-500 px-3 py-1.5 text-xs font-extrabold text-white hover:bg-blue-400"
+                  >
+                    <ExternalLink className="h-3.5 w-3.5" />
+                    Buka Rakaman Sekarang
+                  </a>
+                </div>
+              )}
             </div>
           ) : (
             <p className="text-sm text-slate-300">Tiada sesi dijumpai untuk pakej anda.</p>
