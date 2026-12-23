@@ -82,6 +82,38 @@ export const SIRI_1_LESSON_BLUEPRINTS: Record<number, LessonBlueprint> = {
       { minutes: '25m', focus: 'Ujian diagnostik akhir & semakan kesilapan lazim' },
     ],
   },
+  101: {
+    duration: '1 Jam 30 Minit',
+    segments: [
+      { minutes: '25m', focus: '4 definisi pengoksidaan & penurunan + teknik OIL RIG' },
+      { minutes: '35m', focus: 'Pengiraan nombor pengoksidaan, IUPAC & agen redoks' },
+      { minutes: '30m', focus: 'Persamaan setengah, persamaan ion & latih tubi SPM' },
+    ],
+  },
+  102: {
+    duration: '1 Jam 30 Minit',
+    segments: [
+      { minutes: '25m', focus: 'Konsep asas sel elektrolisis & elektrolisis leburan' },
+      { minutes: '40m', focus: '3 faktor pemilihan ion dinyahcas dalam larutan akueus' },
+      { minutes: '25m', focus: 'Aplikasi penyaduran/penulenan logam & soalan struktur SPM' },
+    ],
+  },
+  103: {
+    duration: '1 Jam 30 Minit',
+    segments: [
+      { minutes: '25m', focus: 'Siri Keupayaan Elektrod Piawai (E°) & ramalan tindak balas' },
+      { minutes: '35m', focus: 'Sel kimia ringkas, sel Daniell, notasi sel & kiraan E° sel' },
+      { minutes: '30m', focus: 'Perbandingan Sel Kimia vs Elektrolisis & latih tubi Kertas 2' },
+    ],
+  },
+  104: {
+    duration: '1 Jam 30 Minit',
+    segments: [
+      { minutes: '30m', focus: 'Mekanisme pengaratan besi (anod/katod & pembentukan karat)' },
+      { minutes: '30m', focus: 'Eksperimen sentuhan logam lain & ujian kalium heksasianoferat(III)' },
+      { minutes: '30m', focus: 'Pencegahan pengaratan, logam pengorbanan & soalan KBAT/esei SPM' },
+    ],
+  },
 };
 
 export interface PackageOption {
@@ -179,48 +211,39 @@ export const SERIES_CATALOG: SeriesDefinition[] = [
     certificateSubtitle: 'Bengkel Intensif Kimia KSSM (Bab 2 & Bab 3)',
   },
   {
-    id: 'siri-jadual-berkala-ikatan',
+    id: 'siri-redoks-t5',
     code: 'SIRI 02',
-    title: 'Siri Jadual Berkala & Ikatan Kimia',
-    shortTitle: 'Jadual Berkala & Ikatan',
-    subtitle: 'Tingkatan 4: Bab 4 (Jadual Berkala Unsur) & Bab 5 (Ikatan Kimia)',
-    targetAudience: 'Pelajar Tingkatan 4 & Ulang Kaji Tingkatan 5',
+    title: 'Siri Keseimbangan Redoks (Bab 1 Tingkatan 5)',
+    shortTitle: 'Keseimbangan Redoks T5',
+    subtitle:
+      '4 sesi berstruktur (1 jam 30 minit/sesi) setiap Selasa — 5, 12, 19 & 26 Januari 2027.',
+    targetAudience: 'Pelajar Tingkatan 5 & Ulang Kaji SPM',
     basePricePerClassRM: BASE_CLASS_PRICE_RM,
-    status: 'coming_soon',
-    sessionCount: 6,
-    sessionNos: [101, 102, 103, 104, 105, 106],
+    status: 'open',
+    sessionCount: 4,
+    sessionNos: [101, 102, 103, 104],
     timeSlot: '8:30 PM – 10:00 PM',
-    certificateSubtitle: 'Bengkel Intensif Kimia KSSM (Bab 4 & Bab 5)',
+    certificateSubtitle: 'Bengkel Intensif Kimia KSSM Tingkatan 5 (Bab 1: Keseimbangan Redoks)',
     previewTopics: [
       {
         code: 'SESI 01',
-        chapter: 'Bab 4.1–4.3',
-        title: 'Sejarah Jadual Berkala & Unsur Kumpulan 18 (Gas Adi)',
+        chapter: 'Bab 1.1',
+        title: 'Asas Redoks, Nombor Pengoksidaan & Agen Pengoksidaan/Penurunan (5 Jan 2027)',
       },
       {
         code: 'SESI 02',
-        chapter: 'Bab 4.4–4.5',
-        title: 'Unsur Kumpulan 1 (Logam Alkali) & Kumpulan 17 (Halogen)',
+        chapter: 'Bab 1.4',
+        title: 'Sel Elektrolisis — Sebatian Leburan & Larutan Akueus (12 Jan 2027)',
       },
       {
         code: 'SESI 03',
-        chapter: 'Bab 4.6–4.7',
-        title: 'Unsur Kala 3 & Unsur Peralihan Berserta Ujian Topikal',
+        chapter: 'Bab 1.2–1.3',
+        title: 'Sel Voltan (Sel Kimia) & Keupayaan Elektrod Piawai E° (19 Jan 2027)',
       },
       {
         code: 'SESI 04',
-        chapter: 'Bab 5.1–5.2',
-        title: 'Asas Pembentukan Sebatian & Ikatan Ion',
-      },
-      {
-        code: 'SESI 05',
-        chapter: 'Bab 5.3–5.4',
-        title: 'Ikatan Kovalen (Tunggal, Ganda Dua, Ganda Tiga) & Ikatan Hidrogen',
-      },
-      {
-        code: 'SESI 06',
-        chapter: 'Bab 5.5–5.7',
-        title: 'Ikatan Datif, Ikatan Logam & Sifat Sebatian Ion vs Kovalen',
+        chapter: 'Bab 1.6',
+        title: 'Pengaratan Besi sebagai Tindak Balas Redoks & Pencegahan (26 Jan 2027)',
       },
     ],
   },
