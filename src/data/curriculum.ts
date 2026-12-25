@@ -453,6 +453,17 @@ export function toWhatsAppLink(raw?: string | null, message?: string): string {
   return message ? `${base}?text=${encodeURIComponent(message)}` : base;
 }
 
+export function getDisplaySessionNo(
+  series: Pick<SeriesDefinition, 'sessionNos'> | null | undefined,
+  sessionNo: number,
+): number {
+  const num = Number(sessionNo);
+  const idx = series?.sessionNos?.indexOf(num) ?? -1;
+  if (idx >= 0) return idx + 1;
+  if (num >= 100) return (num % 100) || 1;
+  return num;
+}
+
 export interface SessionMaterialItem {
   name: string;
   url: string;

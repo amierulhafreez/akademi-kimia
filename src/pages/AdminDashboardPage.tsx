@@ -47,6 +47,7 @@ import {
 import {
   SERIES_CATALOG,
   formatMalaysiaWhatsapp,
+  getDisplaySessionNo,
   getSeriesById,
   getSeriesForSession,
   isEligibleForNotaKimiaVip,
@@ -1893,7 +1894,10 @@ export function AdminDashboardPage({
                           </span>
                         )}
                         <span className="font-mono text-xs font-extrabold text-[#2563EB]">
-                          {session.Session_No === 99 ? 'SESI KHAS' : `SESI ${session.Session_No}`} •{' '}
+                          {session.Session_No === 99
+                            ? 'SESI KHAS'
+                            : `SESI ${String(getDisplaySessionNo(sessionSeries, session.Session_No)).padStart(2, '0')}`}{' '}
+                          •{' '}
                           {session.Chapter}
                         </span>
                         <span

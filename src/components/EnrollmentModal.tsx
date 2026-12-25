@@ -17,6 +17,7 @@ import {
   SERIES_CATALOG,
   calculatePriceRM,
   formatRM,
+  getDisplaySessionNo,
   getFullSeriesPricing,
 } from '../data/curriculum';
 import { registerStudent, uploadReceiptFile } from '../lib/api';
@@ -495,7 +496,10 @@ export function EnrollmentModal({
                                   {checked && <Check className="h-3 w-3" />}
                                 </span>
                                 <span className="truncate">
-                                  <strong>Sesi {s.Session_No}:</strong> {s.Topic_Title}
+                                  <strong>
+                                    Sesi {String(getDisplaySessionNo(currentSeries, s.Session_No)).padStart(2, '0')}:
+                                  </strong>{' '}
+                                  {s.Topic_Title}
                                 </span>
                               </div>
                               {isFull && (

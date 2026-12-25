@@ -30,6 +30,7 @@ import {
   SERIES_CATALOG,
   SIRI_1_LESSON_BLUEPRINTS,
   formatRM,
+  getDisplaySessionNo,
   getFullSeriesPricing,
 } from '../data/curriculum';
 
@@ -63,7 +64,7 @@ export function LandingPage({
 
   const openSeries = useMemo(
     () =>
-      seriesCatalog.find((s) => s.id === 'siri-persediaan-f4-f5') ||
+      [...seriesCatalog].reverse().find((s) => s.status === 'open') ||
       seriesCatalog.find((s) => s.status === 'open') ||
       seriesCatalog[0] ||
       SERIES_CATALOG[0],
@@ -163,7 +164,7 @@ export function LandingPage({
               </span>
               {featuredSession && (
                 <span className="rounded-full border border-white/15 bg-white/5 px-2.5 py-0.5 font-mono text-xs font-bold text-slate-200">
-                  SESI {String(featuredSession.Session_No).padStart(2, '0')} •{' '}
+                  SESI {String(getDisplaySessionNo(openSeries, featuredSession.Session_No)).padStart(2, '0')} •{' '}
                   {featuredSession.Chapter}
                 </span>
               )}
@@ -299,7 +300,7 @@ export function LandingPage({
                   >
                     <div className="min-w-0">
                       <p className="font-mono text-[11px] font-bold text-[#F59E0B]">
-                        SESI {String(nextItem.Session_No).padStart(2, '0')} • {nextItem.Chapter}
+                        SESI {String(getDisplaySessionNo(openSeries, nextItem.Session_No)).padStart(2, '0')} • {nextItem.Chapter}
                       </p>
                       <p className="mt-0.5 line-clamp-2 text-xs font-semibold leading-snug text-white">
                         {nextItem.Topic_Title}
@@ -751,7 +752,7 @@ export function LandingPage({
                           <div className="flex flex-wrap items-center justify-between gap-2">
                             <div className="flex items-center gap-2">
                               <span className="rounded-lg bg-[#0F172A] px-2.5 py-0.5 font-mono text-xs font-extrabold text-white">
-                                SESI {String(session.Session_No).padStart(2, '0')}
+                                SESI {String(getDisplaySessionNo(activeSeries, session.Session_No)).padStart(2, '0')}
                               </span>
                               <span
                                 className={`rounded-full px-2.5 py-0.5 text-[11px] font-bold ${

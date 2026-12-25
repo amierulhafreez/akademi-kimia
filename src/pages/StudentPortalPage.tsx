@@ -33,6 +33,7 @@ import {
 } from '../lib/api';
 import { generateCertificatePdf } from '../lib/certificate';
 import {
+  getDisplaySessionNo,
   getSeriesById,
   isEligibleForNotaKimiaVip,
   parseSessionMaterials,
@@ -574,7 +575,7 @@ export function StudentPortalPage({
                   <span className="rounded-full bg-white/10 px-3 py-1 font-mono text-xs font-bold text-[#F59E0B]">
                     {nextLiveSession.Session_No === 99
                       ? 'SESI KHAS'
-                      : `SESI ${nextLiveSession.Session_No}`}{' '}
+                      : `SESI ${String(getDisplaySessionNo(activeSeries, nextLiveSession.Session_No)).padStart(2, '0')}`}{' '}
                     • {nextLiveSession.Chapter}
                   </span>
                 </div>
@@ -763,7 +764,7 @@ export function StudentPortalPage({
                       <span className="rounded-lg bg-[#0F172A] px-2.5 py-1 font-mono text-xs font-bold text-white">
                         {session.Session_No === 99
                           ? 'SESI KHAS'
-                          : `SESI ${String(session.Session_No).padStart(2, '0')}`}
+                          : `SESI ${String(getDisplaySessionNo(activeSeries, session.Session_No)).padStart(2, '0')}`}
                       </span>
                       <span className="rounded-full bg-blue-50 px-2.5 py-0.5 text-xs font-bold text-[#2563EB]">
                         {session.Chapter}

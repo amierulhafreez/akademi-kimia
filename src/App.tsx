@@ -38,7 +38,7 @@ function AppShell() {
   const [legalTab, setLegalTab] = useState<LegalTab>('terms');
   const [enrollPackageId, setEnrollPackageId] = useState<PackageId>('full');
   const [enrollSessionNo, setEnrollSessionNo] = useState<number | null>(null);
-  const [enrollSeriesId, setEnrollSeriesId] = useState<string>('siri-persediaan-f4-f5');
+  const [enrollSeriesId, setEnrollSeriesId] = useState<string>('siri-redoks-t5');
 
   const loadPublic = useCallback(async () => {
     try {
@@ -76,7 +76,7 @@ function AppShell() {
   const handleOpenEnroll = (
     packageId: PackageId = 'full',
     sessionNo: number | null = null,
-    seriesId = 'siri-persediaan-f4-f5',
+    seriesId = 'siri-redoks-t5',
   ) => {
     setEnrollPackageId(packageId);
     setEnrollSessionNo(sessionNo);
